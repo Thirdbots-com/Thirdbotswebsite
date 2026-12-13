@@ -1,7 +1,6 @@
 import { auth } from '@/lib/auth/server';
 import { sql } from '@/lib/db';
 
-export const TEAM_DOMAIN = '@thirdbots.com';
 export type Role = 'admin' | 'editor' | 'member';
 export type Member = {
   id: string;
@@ -25,7 +24,7 @@ const adminEmails = () =>
   (process.env.ADMIN_EMAILS || '')
     .split(',')
     .map((e) => e.trim().toLowerCase())
-    .filter((e) => e.endsWith(TEAM_DOMAIN));
+    .filter(Boolean);
 
 /**
  * Who is calling, and are they on the team?

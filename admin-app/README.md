@@ -6,7 +6,7 @@ The team admin panel: website analytics, home page and policy editing, leads, se
 
 - **Database:** Neon project `raspy-hill-06648778`, branch `production` (`br-flat-haze-bif7v10o`), database `neondb`.
 - **Sign-in:** Neon Auth on the same branch. Email and password with a 6-digit email code, or Google.
-- **Who gets in:** only emails in the `team_members` table that are active. Admins invite people in Settings, Team access. Everyone else gets a "not on the team" page, even with a valid account.
+- **Who gets in:** only emails in the `team_members` table that are active. Admins invite people in Settings, Team access. Everyone else gets a "not on the team" page, even with a valid account. Invites can be a @thirdbots.com work email or a personal one (Gmail and so on).
 - **Roles:** Admin (everything, including access), Editor (website, pages, settings), Member (tasks, projects, docs, leads).
 - **Assistant:** `/api/claude` answers with Gemini (`lib/gemini.ts`, Gemini 3.5 Flash) or Claude (`lib/claude.ts`, Claude Opus 5.5). Both use the same tools, which act as the signed-in person. It can change tasks, docs and drafts. Publishing, emailing and deleting stay with people. Each change is logged in `activity_log` with `by_claude = true` (the column name is historical; it means "by the assistant"). The screens show whichever assistant is active.
 - **Public website hooks** (for thirdbots.com, no sign-in):
@@ -22,7 +22,7 @@ The team admin panel: website analytics, home page and policy editing, leads, se
 | `DATABASE_URL` | Neon connection string for the production branch (pooled). |
 | `NEON_AUTH_BASE_URL` | Neon Auth URL of the same branch. |
 | `NEON_AUTH_COOKIE_SECRET` | Random secret, 32+ characters. Make a new one per environment. |
-| `ADMIN_EMAILS` | Comma-separated @thirdbots.com emails that become Admin on first sign-in. |
+| `ADMIN_EMAILS` | Comma-separated emails that become Admin on first sign-in. |
 | `GEMINI_API_KEY` | Gemini API key, from aistudio.google.com. |
 | `GEMINI_MODEL` | Optional. Defaults to `gemini-3.5-flash`. |
 | `GEMINI_THINKING` | Optional. `low` (default, a few seconds per answer) or `high` (slower, more careful). |

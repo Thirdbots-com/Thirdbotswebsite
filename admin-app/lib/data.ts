@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { sql } from '@/lib/db';
-import { HttpError, logActivity, canAct, TEAM_DOMAIN, type Member } from '@/lib/member';
+import { HttpError, logActivity, canAct, type Member } from '@/lib/member';
 
 /* ---------------- shapes ---------------- */
 
@@ -327,7 +327,7 @@ export async function listTeam() {
 
 export async function inviteMember(me: Member, raw: { email: string; role: string; name?: string; title?: string }) {
   const v = z.object({
-    email: z.string().trim().toLowerCase().email().refine((e) => e.endsWith(TEAM_DOMAIN), `Use a ${TEAM_DOMAIN} email`),
+    email: z.string().trim().toLowerCase().email('Enter a valid email address'),
     role: z.enum(['admin', 'editor', 'member']),
     name: z.string().trim().max(80).optional(),
     title: z.string().trim().max(80).optional(),

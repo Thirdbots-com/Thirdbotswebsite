@@ -96,7 +96,7 @@ export default function SignIn() {
       <div className="lbox">
         <Logo />
         <h1>{title}</h1>
-        <p className="muted">For the Thirdbots team. Use your work email.</p>
+        <p className="muted">For the Thirdbots team. Use the email you were invited with.</p>
         <form onSubmit={submit}>
           {mode !== 'verify' && (
             <>
@@ -108,7 +108,7 @@ export default function SignIn() {
               {mode === 'up' && (
                 <label className="f">Your name<input type="text" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required /></label>
               )}
-              <label className="f">Work email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@thirdbots.com" autoComplete="email" required /></label>
+              <label className="f">Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@thirdbots.com or personal email" autoComplete="email" required /></label>
               <label className="f">Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'up' ? 'new-password' : 'current-password'} minLength={mode === 'up' ? 8 : undefined} required /></label>
             </>
           )}
@@ -126,7 +126,7 @@ export default function SignIn() {
           {mode === 'up' && <>Already have an account? <button type="button" onClick={() => { setMode('in'); setError(''); setNote(''); }}>Sign in</button></>}
           {mode === 'verify' && <>No code? <button type="button" onClick={resend}>Send a new one</button></>}
         </p>
-        <p className="lnote">Only invited @thirdbots.com emails can open the workspace.</p>
+        <p className="lnote">Only emails an admin has invited can open the workspace.</p>
       </div>
     </div>
   );
