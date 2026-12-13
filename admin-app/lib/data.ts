@@ -340,7 +340,7 @@ export async function inviteMember(me: Member, raw: { email: string; role: strin
 
 export async function updateMember(me: Member, id: string, raw: Record<string, unknown>) {
   const self = id === me.id;
-  const v = z.object({ name: z.string().trim().max(80), title: z.string().trim().max(80), role: z.enum(['admin', 'editor', 'member']), active: z.boolean() }).partial().parse(raw);
+  const v = z.object({ name: z.string().trim().min(1, 'Enter a name').max(80), title: z.string().trim().max(80), role: z.enum(['admin', 'editor', 'member']), active: z.boolean() }).partial().parse(raw);
   if ((v.role !== undefined || v.active !== undefined) && !canAct(me, 'admin')) throw new HttpError(403, 'Only admins change roles or access.');
   if (!self && (v.name !== undefined || v.title !== undefined) && !canAct(me, 'admin')) throw new HttpError(403, 'You can only edit your own profile.');
   if (self && (v.role && v.role !== 'admin' || v.active === false)) {
