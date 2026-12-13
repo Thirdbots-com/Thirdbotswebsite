@@ -1,0 +1,17 @@
+/* Workspace styles live in public/app.css (shared with the design preview). Additions for the live app: */
+.lerr{color:#b23b2e;font-size:13px;text-align:left}
+.lok{color:#3f6b3a;font-size:13px;text-align:left}
+.lswap{margin-top:14px;font-size:13px}
+.lswap button{background:none;border:0;padding:0;color:var(--ink);text-decoration:underline;cursor:pointer;font:inherit}
+.cmt-in{display:flex;gap:8px}
+.cmt-in input{flex:1}
+.empty{padding:28px 18px;text-align:center;color:var(--mu)}
+.empty b{display:block;color:var(--ink);font-weight:500;margin-bottom:4px}
+.bub p+p,.bub ul+p,.bub p+ul{margin-top:8px}
+.bub ul{padding-left:18px}
+.docbody{width:100%;min-height:50vh;border:0;background:transparent;font:inherit;line-height:1.6;resize:vertical}
+.err-banner{margin:0 0 16px;padding:10px 14px;border-radius:10px;background:#f7e7e3;color:#8a2f23;font-size:13.5px}
+.act .t b{display:inline;white-space:normal}
+.act .t small{display:block;margin-top:2px}
+.sbf{display:flex;align-items:center;gap:6px}
+.sbf .me{flex:1;min-width:0}

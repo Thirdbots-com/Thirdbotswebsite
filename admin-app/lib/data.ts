@@ -1,0 +1,475 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- database rows are untyped JSON-like records */
+/**
+ * Everything the workspace reads and writes. API routes and Claude's tools both call these,
+ * so the same checks and activity logging apply whoever makes the change.
+ */
+import { z } from 'zod';
+import { sql } from '@/lib/db';
+import { HttpError, logActivity, canAct, TEAM_DOMAIN, type Member } from '@/lib/member';
+
+/* ---------------- shapes ---------------- */
+
+const STATUS_TO_DB = { backlog: 'backlog', todo: 'todo', prog: 'in_progress', review: 'in_review', done: 'done' } as const;
+const STATUS_FROM_DB: Record<string, string> = { backlog: 'backlog', todo: 'todo', in_progress: 'prog', in_review: 'review', done: 'done' };
+export const STATUS_LABEL: Record<string, string> = { backlog: 'Backlog', todo: 'To do', prog: 'In progress', review: 'In review', done: 'Done' };
+
+const SECTION_LABEL: Record<string, string> = { hero: 'Hero', services: 'Services', approach: 'How we work', faq: 'FAQ', contact: 'Contact form' };
+const SECTION_KEY = Object.fromEntries(Object.entries(SECTION_LABEL).map(([k, v]) => [v, k]));
+
+/** The team works in India time; "today" and daily buckets use this zone. */
+export const TZ = process.env.APP_TIMEZONE || 'Asia/Kolkata';
+
+const day = (d: unknown) => (d ? new Date(d as string).toISOString().slice(0, 10) : '');
+
+const taskOut = (r: Record<string, any>) => ({
+  id: r.number as number,
+  t: r.title as string,
+  s: STATUS_FROM_DB[r.status] ?? 'todo',
+  p: r.priority as number,
+  a: (r.assignee_id as string) ?? '',
+  d: r.due_date ? String(r.due_date).slice(0, 10) : '',
+  l: (r.labels?.[0] as string) ?? '',
+  pj: (r.project_id as string) ?? '',
+  desc: (r.description as string) ?? '',
+  via: r.created_via as string,
+});
+
+/* ---------------- validation ---------------- */
+
+const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD').or(z.literal(''));
+const uuidOrEmpty = z.string().uuid().or(z.literal(''));
+
+export const TaskInput = z.object({
+  t: z.string().trim().max(300),
+  s: z.enum(['backlog', 'todo', 'prog', 'review', 'done']),
+  p: z.coerce.number().int().min(0).max(3),
+  a: uuidOrEmpty,
+  d: dateStr,
+  l: z.string().trim().max(40),
+  pj: uuidOrEmpty,
+  desc: z.string().max(20000),
+});
+export type TaskInputT = z.infer<typeof TaskInput>;
+
+/* ---------------- tasks ---------------- */
+
+export async function listTasks(opts: { status?: string; assignee?: string; includeDone?: boolean } = {}) {
+  const rows = await sql`select t.*, m.name as assignee_name, p.name as project_name
+    from public.tasks t
+    left join public.team_members m on m.id = t.assignee_id
+    left join public.projects p on p.id = t.project_id
+    where t.status <> 'cancelled'
+      and (${opts.includeDone ?? true} or t.status <> 'done')
+      and (${opts.status ?? null}::text is null or t.status = ${opts.status ? (STATUS_TO_DB as any)[opts.status] ?? opts.status : null})
+      and (${opts.assignee ?? null}::uuid is null or t.assignee_id = ${opts.assignee ?? null})
+    order by t.position, t.number`;
+  return rows.map((r) => ({ ...taskOut(r), assignee_name: r.assignee_name, project_name: r.project_name }));
+}
+
+async function notify(memberId: string, kind: string, title: string, link: string | null) {
+  await sql`insert into public.notifications (member_id, kind, title, link) values (${memberId}, ${kind}, ${title}, ${link})`;
+}
+
+export async function createTask(me: Member, raw: Partial<TaskInputT>, byClaude = false) {
+  const v = TaskInput.parse({ t: '', s: 'todo', p: 2, a: '', d: '', l: '', pj: '', desc: '', ...raw });
+  const [r] = await sql`insert into public.tasks (title, description, status, priority, project_id, assignee_id, created_by, created_via, labels, due_date)
+    values (${v.t}, ${v.desc || null}, ${STATUS_TO_DB[v.s]}, ${v.p}, ${v.pj || null}, ${v.a || null}, ${me.id}, ${byClaude ? 'claude' : 'app'},
+      ${v.l ? [v.l] : []}, ${v.d || null})
+    returning *`;
+  if (v.t) await logActivity(me.id, 'created', 'task', r.number, { title: v.t }, byClaude);
+  if (v.a && v.a !== me.id) await notify(v.a, 'assigned', `${me.name || me.email} assigned you TB-${r.number}: ${v.t}`, `#tasks/${r.number}`);
+  return taskOut(r);
+}
+
+export async function updateTask(me: Member, number: number, raw: Partial<TaskInputT>, byClaude = false) {
+  const [cur] = await sql`select * from public.tasks where number = ${number} and status <> 'cancelled'`;
+  if (!cur) throw new HttpError(404, `TB-${number} doesn't exist.`);
+  const v = TaskInput.partial().parse(raw);
+  const next = { ...taskOut(cur), ...v };
+  const [r] = await sql`update public.tasks set
+      title = ${next.t}, description = ${next.desc || null}, status = ${STATUS_TO_DB[next.s as keyof typeof STATUS_TO_DB]},
+      priority = ${next.p}, project_id = ${next.pj || null}, assignee_id = ${next.a || null},
+      labels = ${next.l ? [next.l] : []}, due_date = ${next.d || null}
+    where number = ${number} returning *`;
+  const changed = Object.keys(v).filter((k) => k !== 'desc' && (v as any)[k] !== (taskOut(cur) as any)[k]);
+  if (changed.length) await logActivity(me.id, 'updated', 'task', number, { title: next.t, changed, status: next.s }, byClaude);
+  if (v.a && v.a !== cur.assignee_id && v.a !== me.id)
+    await notify(v.a, 'assigned', `${me.name || me.email} assigned you TB-${number}: ${next.t}`, `#tasks/${number}`);
+  if (v.s === 'review' && cur.status !== 'in_review' && cur.created_by && cur.created_by !== me.id)
+    await notify(cur.created_by, 'review', `TB-${number} is ready for review: ${next.t}`, `#tasks/${number}`);
+  return taskOut(r);
+}
+
+export async function deleteTask(me: Member, number: number) {
+  const [r] = await sql`delete from public.tasks where number = ${number} returning title`;
+  if (!r) throw new HttpError(404, `TB-${number} doesn't exist.`);
+  if (r.title) await logActivity(me.id, 'deleted', 'task', number, { title: r.title });
+}
+
+export async function listComments(number: number) {
+  return sql`select c.id, c.body, c.by_claude, c.created_at, c.author_id, m.name, m.email
+    from public.task_comments c join public.tasks t on t.id = c.task_id
+    left join public.team_members m on m.id = c.author_id
+    where t.number = ${number} order by c.created_at`;
+}
+
+export async function addComment(me: Member, number: number, body: string, byClaude = false) {
+  const text = z.string().trim().min(1).max(5000).parse(body);
+  const [t] = await sql`select id, title, assignee_id from public.tasks where number = ${number}`;
+  if (!t) throw new HttpError(404, `TB-${number} doesn't exist.`);
+  const [c] = await sql`insert into public.task_comments (task_id, author_id, by_claude, body)
+    values (${t.id}, ${me.id}, ${byClaude}, ${text}) returning id, created_at`;
+  if (t.assignee_id && t.assignee_id !== me.id)
+    await notify(t.assignee_id, 'mention', `${byClaude ? 'Claude' : me.name || me.email} commented on TB-${number}: ${t.title}`, `#tasks/${number}`);
+  return c;
+}
+
+/* ---------------- projects ---------------- */
+
+export async function createProject(me: Member, raw: { name: string; color?: string; target_date?: string }) {
+  const v = z.object({ name: z.string().trim().min(1).max(80), color: z.string().regex(/^#[0-9a-f]{6}$/i).optional(), target_date: dateStr.optional() }).parse(raw);
+  const [r] = await sql`insert into public.projects (name, color, target_date, lead_id, created_by)
+    values (${v.name}, ${v.color ?? '#141413'}, ${v.target_date || null}, ${me.id}, ${me.id}) returning id, name, color, status, target_date`;
+  await logActivity(me.id, 'created', 'project', r.id, { name: v.name });
+  return r;
+}
+
+export async function updateProject(me: Member, id: string, raw: Record<string, unknown>) {
+  const v = z.object({ name: z.string().trim().min(1).max(80), color: z.string().regex(/^#[0-9a-f]{6}$/i), status: z.enum(['active', 'paused', 'done', 'archived']), target_date: dateStr }).partial().parse(raw);
+  const [r] = await sql`update public.projects set name = coalesce(${v.name ?? null}, name), color = coalesce(${v.color ?? null}, color),
+      status = coalesce(${v.status ?? null}, status), target_date = case when ${v.target_date === undefined} then target_date else ${v.target_date || null}::date end
+    where id = ${id} returning id, name, color, status, target_date`;
+  if (!r) throw new HttpError(404, 'Project not found.');
+  await logActivity(me.id, 'updated', 'project', id, { name: r.name });
+  return r;
+}
+
+/* ---------------- website: home page ---------------- */
+
+export const ServiceInput = z.object({
+  id: z.string().uuid().optional(),
+  name: z.string().trim().max(60),
+  tag: z.string().trim().max(30),
+  desc: z.string().max(600),
+  on: z.boolean(),
+  points: z.array(z.string().trim().max(120)).max(8).default([]).transform((a) => a.filter(Boolean)),
+  button: z.string().trim().max(40).default(''),
+});
+const HeroInput = z.object({ h: z.string().max(160), p: z.string().max(600), cta: z.string().max(40) });
+const SectionsInput = z.array(z.tuple([z.enum(Object.values(SECTION_LABEL) as [string, ...string[]]), z.union([z.literal(0), z.literal(1)])]));
+
+export async function getSiteDraft() {
+  const [content, services] = await Promise.all([
+    sql`select key, draft, published, published_at from public.site_content where key in ('hero','sections')`,
+    sql`select id, name, tag, description, bullets, cta_label, visible, position from public.services order by position, created_at`,
+  ]);
+  const hero = content.find((c) => c.key === 'hero');
+  const secs = content.find((c) => c.key === 'sections');
+  const order: string[] = secs?.draft?.order ?? Object.keys(SECTION_LABEL);
+  const hidden: string[] = secs?.draft?.hidden ?? [];
+  return {
+    hero: { h: hero?.draft?.headline ?? '', p: hero?.draft?.intro ?? '', cta: hero?.draft?.cta ?? '' },
+    sections: order.map((k) => [SECTION_LABEL[k] ?? k, hidden.includes(k) ? 0 : 1]) as [string, 0 | 1][],
+    services: services.map((s) => ({ id: s.id as string, name: s.name as string, tag: s.tag as string, desc: (s.description as string) ?? '', on: s.visible as boolean, points: (s.bullets as string[]) ?? [], button: (s.cta_label as string) ?? '' })),
+    publishedAt: hero?.published_at ?? null,
+    dirty: JSON.stringify(hero?.draft) !== JSON.stringify(hero?.published) || JSON.stringify(secs?.draft) !== JSON.stringify(secs?.published),
+  };
+}
+
+export async function saveSiteDraft(me: Member, raw: { hero?: unknown; sections?: unknown; services?: unknown }, byClaude = false) {
+  if (raw.hero) {
+    const h = HeroInput.parse(raw.hero);
+    const draft = { headline: h.h, intro: h.p, cta: h.cta };
+    await sql`insert into public.site_content (key, draft, updated_by) values ('hero', ${JSON.stringify(draft)}, ${me.id})
+      on conflict (key) do update set draft = excluded.draft, updated_by = excluded.updated_by, updated_at = now()`;
+  }
+  if (raw.sections) {
+    const s = SectionsInput.parse(raw.sections);
+    const draft = { order: s.map(([l]) => SECTION_KEY[l]), hidden: s.filter(([, on]) => !on).map(([l]) => SECTION_KEY[l]) };
+    await sql`insert into public.site_content (key, draft, updated_by) values ('sections', ${JSON.stringify(draft)}, ${me.id})
+      on conflict (key) do update set draft = excluded.draft, updated_by = excluded.updated_by, updated_at = now()`;
+  }
+  let services: { id: string }[] | undefined;
+  if (raw.services) {
+    const list = z.array(ServiceInput).max(20).parse(raw.services);
+    const keep = list.filter((s) => s.id).map((s) => s.id!);
+    await sql`delete from public.services where not (id = any(${keep}::uuid[]))`;
+    services = [];
+    for (const [i, s] of list.entries()) {
+      const [r] = s.id
+        ? await sql`update public.services set name = ${s.name}, tag = ${s.tag}, description = ${s.desc}, bullets = ${s.points}, cta_label = ${s.button || null}, visible = ${s.on}, position = ${i}, updated_by = ${me.id}
+            where id = ${s.id} returning id`
+        : await sql`insert into public.services (name, tag, description, bullets, cta_label, visible, position, updated_by)
+            values (${s.name}, ${s.tag}, ${s.desc}, ${s.points}, ${s.button || null}, ${s.on}, ${i}, ${me.id}) returning id`;
+      services.push({ id: r?.id });
+    }
+  }
+  await logActivity(me.id, 'edited', 'home page', null, { parts: Object.keys(raw) }, byClaude);
+  return { services };
+}
+
+export async function publishSite(me: Member) {
+  const services = await sql`select name, tag, description, bullets, cta_label from public.services where visible order by position`;
+  await sql`insert into public.site_content (key, draft) values ('services', ${JSON.stringify(services)})
+    on conflict (key) do update set draft = excluded.draft`;
+  await sql`update public.site_content set published = draft, published_at = now(), published_by = ${me.id} where key in ('hero','sections','services')`;
+  await logActivity(me.id, 'published', 'home page', null);
+}
+
+/** What the public website reads. Only published content. */
+export async function getPublishedSite() {
+  const [content, settings, pages] = await Promise.all([
+    sql`select key, published from public.site_content where published is not null`,
+    sql`select key, value from public.settings`,
+    sql`select slug, title, published_html as html, published_at from public.pages where published_html is not null`,
+  ]);
+  return {
+    ...Object.fromEntries(content.map((c) => [c.key, c.published])),
+    settings: Object.fromEntries(settings.map((s) => [s.key, s.value])),
+    pages,
+  };
+}
+
+/* ---------------- pages and policies ---------------- */
+
+export async function listPages() {
+  return sql`select slug, title, status, draft_html, (published_html is distinct from draft_html) as dirty, published_at, updated_at from public.pages order by created_at`;
+}
+
+export async function savePageDraft(me: Member, slug: string, html: string, byClaude = false) {
+  const v = z.string().max(200000).parse(html);
+  const [r] = await sql`update public.pages set draft_html = ${v}, updated_by = ${me.id} where slug = ${slug} returning slug, title`;
+  if (!r) throw new HttpError(404, 'Page not found.');
+  if (byClaude) await logActivity(me.id, 'edited draft', 'page', slug, { title: r.title }, true);
+  return r;
+}
+
+export async function publishPage(me: Member, slug: string) {
+  const [r] = await sql`update public.pages set published_html = draft_html, status = 'published', published_at = now(), updated_by = ${me.id}
+    where slug = ${slug} returning id, title, draft_html`;
+  if (!r) throw new HttpError(404, 'Page not found.');
+  await sql`insert into public.page_versions (page_id, html, published_by) values (${r.id}, ${r.draft_html}, ${me.id})`;
+  await logActivity(me.id, 'published', 'page', slug, { title: r.title });
+}
+
+/* ---------------- leads ---------------- */
+
+const LEAD_STATUS: Record<string, string> = { New: 'new', Contacted: 'contacted', 'Proposal sent': 'proposal_sent', Won: 'won', Lost: 'lost' };
+const LEAD_STATUS_OUT = Object.fromEntries(Object.entries(LEAD_STATUS).map(([k, v]) => [v, k]));
+
+export async function listLeads() {
+  const rows = await sql`select * from public.leads order by created_at desc limit 500`;
+  return rows.map((l) => ({ id: l.id, n: l.name, c: l.company ?? '', e: l.email, s: l.service ?? '', w: l.timing ?? '', st: LEAD_STATUS_OUT[l.status], d: day(l.created_at), m: l.message ?? '', notes: l.notes ?? '', owner: l.owner_id ?? '' }));
+}
+
+export async function updateLead(me: Member, id: string, raw: { st?: string; notes?: string; owner?: string }) {
+  const v = z.object({ st: z.enum(Object.keys(LEAD_STATUS) as [string, ...string[]]), notes: z.string().max(5000), owner: uuidOrEmpty }).partial().parse(raw);
+  const [r] = await sql`update public.leads set status = coalesce(${v.st ? LEAD_STATUS[v.st] : null}, status), notes = coalesce(${v.notes ?? null}, notes),
+      owner_id = case when ${v.owner === undefined} then owner_id else ${v.owner || null}::uuid end
+    where id = ${id} returning name, status`;
+  if (!r) throw new HttpError(404, 'Lead not found.');
+  await logActivity(me.id, 'updated', 'lead', id, { name: r.name, status: v.st });
+}
+
+export const PublicLeadInput = z.object({
+  name: z.string().trim().min(1).max(120),
+  email: z.string().trim().email().max(200),
+  company: z.string().trim().max(120).optional(),
+  service: z.string().trim().max(80).optional(),
+  timing: z.string().trim().max(80).optional(),
+  message: z.string().trim().max(5000).optional(),
+});
+
+export async function createPublicLead(raw: unknown) {
+  const v = PublicLeadInput.parse(raw);
+  const [r] = await sql`insert into public.leads (name, company, email, service, timing, message)
+    values (${v.name}, ${v.company ?? null}, ${v.email.toLowerCase()}, ${v.service ?? null}, ${v.timing ?? null}, ${v.message ?? null}) returning id`;
+  await sql`insert into public.notifications (member_id, kind, title, link)
+    select id, 'lead', ${`New lead: ${v.name}${v.company ? ', ' + v.company : ''}`}, '#leads' from public.team_members where active and role in ('admin','editor')`;
+  await logActivity(null, 'received', 'lead', r.id, { name: v.name, service: v.service });
+  return r;
+}
+
+/* ---------------- settings ---------------- */
+
+const SETTINGS_MAP: Record<string, [string, string]> = {
+  name: ['brand', 'name'], tagline: ['brand', 'tagline'],
+  email: ['contact', 'email'], phone: ['contact', 'phone'], whatsapp: ['contact', 'whatsapp'], address: ['contact', 'address'],
+  insta: ['social', 'instagram'], linkedin: ['social', 'linkedin'], x: ['social', 'x'], youtube: ['social', 'youtube'],
+  title: ['seo', 'title'], desc: ['seo', 'description'],
+};
+
+export async function getSettingsFlat() {
+  const rows = await sql`select key, value from public.settings`;
+  const by = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  const flat: Record<string, string> = {};
+  for (const [k, [group, field]] of Object.entries(SETTINGS_MAP)) flat[k] = by[group]?.[field] ?? '';
+  return flat;
+}
+
+export async function saveSettings(me: Member, raw: Record<string, unknown>) {
+  const v = z.partialRecord(z.enum(Object.keys(SETTINGS_MAP) as [string, ...string[]]), z.string().max(400)).parse(raw);
+  const groups: Record<string, Record<string, string | null>> = {};
+  for (const [k, val] of Object.entries(v)) {
+    const [g, f] = SETTINGS_MAP[k];
+    (groups[g] ??= {})[f] = (val ?? "").trim() || null;
+  }
+  for (const [g, patch] of Object.entries(groups))
+    await sql`update public.settings set value = value || ${JSON.stringify(patch)}::jsonb, updated_by = ${me.id}, updated_at = now() where key = ${g}`;
+  await logActivity(me.id, 'updated', 'settings', null, { fields: Object.keys(v) });
+}
+
+/* ---------------- team ---------------- */
+
+export async function listTeam() {
+  return sql`select id, email, name, title, role, active, joined_at, (user_id is not null) as signed_up from public.team_members order by created_at`;
+}
+
+export async function inviteMember(me: Member, raw: { email: string; role: string; name?: string; title?: string }) {
+  const v = z.object({
+    email: z.string().trim().toLowerCase().email().refine((e) => e.endsWith(TEAM_DOMAIN), `Use a ${TEAM_DOMAIN} email`),
+    role: z.enum(['admin', 'editor', 'member']),
+    name: z.string().trim().max(80).optional(),
+    title: z.string().trim().max(80).optional(),
+  }).parse(raw);
+  const [r] = await sql`insert into public.team_members (email, role, name, title, invited_by) values (${v.email}, ${v.role}, ${v.name || null}, ${v.title || null}, ${me.id})
+    on conflict (email) do update set active = true, role = excluded.role returning id, email, role`;
+  await logActivity(me.id, 'invited', 'team member', r.id, { email: v.email, role: v.role });
+  return r;
+}
+
+export async function updateMember(me: Member, id: string, raw: Record<string, unknown>) {
+  const self = id === me.id;
+  const v = z.object({ name: z.string().trim().max(80), title: z.string().trim().max(80), role: z.enum(['admin', 'editor', 'member']), active: z.boolean() }).partial().parse(raw);
+  if ((v.role !== undefined || v.active !== undefined) && !canAct(me, 'admin')) throw new HttpError(403, 'Only admins change roles or access.');
+  if (!self && (v.name !== undefined || v.title !== undefined) && !canAct(me, 'admin')) throw new HttpError(403, 'You can only edit your own profile.');
+  if (self && (v.role && v.role !== 'admin' || v.active === false)) {
+    const [{ n }] = await sql`select count(*)::int as n from public.team_members where role = 'admin' and active and id <> ${id}`;
+    if (!n) throw new HttpError(400, 'You are the only admin. Make someone else an admin first.');
+  }
+  const [r] = await sql`update public.team_members set name = coalesce(${v.name ?? null}, name), title = coalesce(${v.title ?? null}, title),
+      role = coalesce(${v.role ?? null}, role), active = coalesce(${v.active ?? null}, active)
+    where id = ${id} returning id, email, role, active`;
+  if (!r) throw new HttpError(404, 'Team member not found.');
+  await logActivity(me.id, 'updated', 'team member', id, { email: r.email, ...v });
+  return r;
+}
+
+/* ---------------- check-ins, inbox, activity ---------------- */
+
+export async function postCheckin(me: Member, body: string) {
+  const text = z.string().trim().min(1).max(1000).parse(body);
+  await sql`insert into public.checkins (member_id, body, day) values (${me.id}, ${text}, (now() at time zone ${TZ})::date)
+    on conflict (member_id, day) do update set body = excluded.body, created_at = now()`;
+}
+
+export async function markNotificationsRead(me: Member) {
+  await sql`update public.notifications set read_at = now() where member_id = ${me.id} and read_at is null`;
+}
+
+/* ---------------- docs ---------------- */
+
+const DocInput = z.object({ title: z.string().trim().min(1).max(160), category: z.string().trim().max(40), body: z.string().max(200000) }).partial();
+
+export async function createDoc(me: Member, raw: unknown) {
+  const v = DocInput.parse(raw);
+  const [r] = await sql`insert into public.docs (title, category, body, author_id, updated_by)
+    values (${v.title || 'Untitled'}, ${v.category || null}, ${v.body ?? ''}, ${me.id}, ${me.id}) returning id`;
+  await logActivity(me.id, 'created', 'doc', r.id, { title: v.title || 'Untitled' });
+  return r;
+}
+
+export async function updateDoc(me: Member, id: string, raw: unknown) {
+  const v = DocInput.parse(raw);
+  const [r] = await sql`update public.docs set title = coalesce(${v.title ?? null}, title), category = coalesce(${v.category ?? null}, category),
+      body = coalesce(${v.body ?? null}, body), updated_by = ${me.id} where id = ${id} returning id`;
+  if (!r) throw new HttpError(404, 'Doc not found.');
+}
+
+export async function deleteDoc(me: Member, id: string) {
+  const [r] = await sql`delete from public.docs where id = ${id} returning title`;
+  if (!r) throw new HttpError(404, 'Doc not found.');
+  await logActivity(me.id, 'deleted', 'doc', id, { title: r.title });
+}
+
+/* ---------------- analytics ---------------- */
+
+export async function analyticsSummary(days: number) {
+  const since = `${Math.max(1, Math.min(365, days))} days`;
+  const [series, totals, clicks, sources, pages, devices, countries, prev] = await Promise.all([
+    sql`select to_char(g.d, 'YYYY-MM-DD') as day,
+          count(distinct e.session_id) filter (where e.event = 'pageview') as v,
+          count(*) filter (where e.event = 'click') as c
+        from generate_series((now() at time zone ${TZ})::date - (${since})::interval + interval '1 day', (now() at time zone ${TZ})::date, interval '1 day') g(d)
+        left join public.analytics_events e on (e.created_at at time zone ${TZ})::date = g.d::date
+        group by g.d order by g.d`,
+    sql`select count(distinct session_id) filter (where event='pageview')::int as visitors, count(*) filter (where event='pageview')::int as views,
+          count(*) filter (where event='click')::int as clicks, count(*) filter (where event='form_submit')::int as briefs
+        from public.analytics_events where created_at > now() - (${since})::interval`,
+    sql`select label, path, count(*)::int as n from public.analytics_events where event='click' and created_at > now() - (${since})::interval
+        group by label, path order by n desc limit 8`,
+    sql`select coalesce(nullif(source,''),'Direct') as k, count(distinct session_id)::int as n from public.analytics_events
+        where event='pageview' and created_at > now() - (${since})::interval group by 1 order by n desc limit 6`,
+    sql`select path as k, count(*)::int as n from public.analytics_events where event='pageview' and created_at > now() - (${since})::interval
+        group by 1 order by n desc limit 8`,
+    sql`select coalesce(device,'desktop') as k, count(distinct session_id)::int as n from public.analytics_events
+        where event='pageview' and created_at > now() - (${since})::interval group by 1 order by n desc`,
+    sql`select coalesce(country,'Unknown') as k, count(distinct session_id)::int as n from public.analytics_events
+        where event='pageview' and created_at > now() - (${since})::interval group by 1 order by n desc limit 6`,
+    sql`select count(distinct session_id) filter (where event='pageview')::int as visitors, count(*) filter (where event='click')::int as clicks
+        from public.analytics_events where created_at > now() - 2 * (${since})::interval and created_at <= now() - (${since})::interval`,
+  ]);
+  return {
+    series: series.map((r) => ({ day: r.day, v: Number(r.v), c: Number(r.c) })),
+    totals: totals[0],
+    previous: prev[0],
+    clicks, sources, pages, devices, countries,
+  };
+}
+
+const TrackInput = z.object({
+  event: z.enum(['pageview', 'click', 'form_submit']),
+  path: z.string().max(300),
+  label: z.string().max(120).optional(),
+  referrer: z.string().max(500).optional(),
+  session_id: z.string().max(64),
+  device: z.enum(['mobile', 'desktop', 'tablet']).optional(),
+});
+
+function sourceFrom(referrer?: string) {
+  if (!referrer) return 'Direct';
+  try {
+    const h = new URL(referrer).hostname.replace(/^www\./, '');
+    if (h.includes('thirdbots')) return 'Direct';
+    for (const [k, n] of [['google', 'Google'], ['instagram', 'Instagram'], ['linkedin', 'LinkedIn'], ['facebook', 'Facebook'], ['t.co', 'X'], ['x.com', 'X'], ['bing', 'Bing'], ['youtube', 'YouTube']] as const)
+      if (h.includes(k)) return n;
+    return h;
+  } catch {
+    return 'Other';
+  }
+}
+
+export async function recordEvent(raw: unknown, country: string | null) {
+  const v = TrackInput.parse(raw);
+  await sql`insert into public.analytics_events (event, path, label, referrer, source, device, country, session_id)
+    values (${v.event}, ${v.path}, ${v.label ?? null}, ${v.referrer ?? null}, ${sourceFrom(v.referrer)}, ${v.device ?? null}, ${country}, ${v.session_id})`;
+}
+
+/* ---------------- everything the workspace needs on load ---------------- */
+
+export async function loadState(me: Member) {
+  const [team, projects, tasks, site, settings, leads, checkins, inbox, activity, pages, docs] = await Promise.all([
+    listTeam(),
+    sql`select id, name, color, status, target_date from public.projects where status <> 'archived' order by created_at`,
+    listTasks(),
+    getSiteDraft(),
+    getSettingsFlat(),
+    listLeads(),
+    sql`select member_id, body from public.checkins where day = (now() at time zone ${TZ})::date`,
+    sql`select id, kind, title, link, read_at, created_at from public.notifications where member_id = ${me.id} order by created_at desc limit 40`,
+    sql`select a.action, a.entity, a.entity_id, a.detail, a.by_claude, a.created_at, a.actor_id from public.activity_log a order by a.created_at desc limit 15`,
+    listPages(),
+    sql`select d.id, d.title, d.category, d.body, d.updated_at, d.author_id from public.docs d order by d.updated_at desc`,
+  ]);
+  return { me, team, projects, tasks, site, settings, leads, checkins, inbox, activity, pages, docs, today: new Date().toISOString().slice(0, 10) };
+}

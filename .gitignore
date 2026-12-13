@@ -1,0 +1,16 @@
+# Private settings: passwords, API keys, database URLs. Set these in Vercel instead.
+.env*
+**/.env*
+
+# Local tools and build output
+.claude/
+**/.claude/
+node_modules/
+.next/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+
+# Old static preview of the admin panel (replaced by admin-app)
+/admin/
