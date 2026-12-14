@@ -19,6 +19,9 @@ const SECTION_KEY = Object.fromEntries(Object.entries(SECTION_LABEL).map(([k, v]
 /** The team works in India time; "today" and daily buckets use this zone. */
 export const TZ = process.env.APP_TIMEZONE || 'Asia/Kolkata';
 
+/** A Postgres date comes back as local midnight, so read it with local getters, not toISOString. */
+const ymd = (d: unknown) => (d instanceof Date ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : String(d ?? '').slice(0, 10));
+
 const day = (d: unknown) => (d ? new Date(d as string).toISOString().slice(0, 10) : '');
 
 const taskOut = (r: Record<string, any>) => ({
@@ -27,7 +30,7 @@ const taskOut = (r: Record<string, any>) => ({
   s: STATUS_FROM_DB[r.status] ?? 'todo',
   p: r.priority as number,
   a: (r.assignee_id as string) ?? '',
-  d: r.due_date ? String(r.due_date).slice(0, 10) : '',
+  d: r.due_date ? ymd(r.due_date) : '',
   l: (r.labels?.[0] as string) ?? '',
   pj: (r.project_id as string) ?? '',
   desc: (r.description as string) ?? '',
@@ -129,7 +132,7 @@ export async function addComment(me: Member, number: number, body: string, byCla
 export async function createProject(me: Member, raw: { name: string; color?: string; target_date?: string }) {
   const v = z.object({ name: z.string().trim().min(1).max(80), color: z.string().regex(/^#[0-9a-f]{6}$/i).optional(), target_date: dateStr.optional() }).parse(raw);
   const [r] = await sql`insert into public.projects (name, color, target_date, lead_id, created_by)
-    values (${v.name}, ${v.color ?? '#141413'}, ${v.target_date || null}, ${me.id}, ${me.id}) returning id, name, color, status, target_date`;
+    values (${v.name}, ${v.color ?? '#141413'}, ${v.target_date || null}, ${me.id}, ${me.id}) returning id, name, color, status, target_date, created_by`;
   await logActivity(me.id, 'created', 'project', r.id, { name: v.name });
   return r;
 }
@@ -142,6 +145,16 @@ export async function updateProject(me: Member, id: string, raw: Record<string, 
   if (!r) throw new HttpError(404, 'Project not found.');
   await logActivity(me.id, 'updated', 'project', id, { name: r.name });
   return r;
+}
+
+/** Deletes a project. Its tasks and money entries stay, without a project. Whoever made it, or an editor or admin, can delete it. */
+export async function deleteProject(me: Member, id: string) {
+  if (!z.string().uuid().safeParse(id).success) throw new HttpError(404, 'Project not found.');
+  const [p] = await sql`select name, created_by from public.projects where id = ${id}`;
+  if (!p) throw new HttpError(404, 'Project not found.');
+  if (p.created_by !== me.id && !canAct(me, 'editor')) throw new HttpError(403, 'Only the person who made this project, or an editor or admin, can delete it.');
+  await sql`delete from public.projects where id = ${id}`;
+  await logActivity(me.id, 'deleted', 'project', id, { name: p.name });
 }
 
 /* ---------------- website: home page ---------------- */
@@ -477,9 +490,6 @@ const MoneyInput = z.object({
   rc: uuidOrEmpty,
 });
 
-/** A Postgres date comes back as local midnight, so read it with local getters, not toISOString. */
-const ymd = (d: unknown) => (d instanceof Date ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : String(d ?? '').slice(0, 10));
-
 const moneyOut = (r: Record<string, any>) => ({
   id: r.id, k: r.kind, amt: Number(r.amount), d: ymd(r.day), cat: r.category, desc: r.description, who: r.person_id || '', m: r.method,
   pj: r.project_id || '', rc: r.receipt_id || '', rn: r.receipt_name || '', by: r.created_by || '', at: r.created_at,
@@ -594,7 +604,7 @@ export async function recordEvent(raw: unknown, country: string | null) {
 export async function loadState(me: Member) {
   const [team, projects, tasks, site, settings, leads, checkins, inbox, activity, pages, docs, money] = await Promise.all([
     listTeam(),
-    sql`select id, name, color, status, target_date from public.projects where status <> 'archived' order by created_at`,
+    sql`select id, name, color, status, target_date, created_by from public.projects where status <> 'archived' order by created_at`,
     listTasks(),
     getSiteDraft(),
     getSettingsFlat(),

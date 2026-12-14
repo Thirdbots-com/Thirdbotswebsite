@@ -24,6 +24,7 @@ const routes: RouteDef[] = [
 
   ['POST', 'projects', 'member', ({ me, body }) => D.createProject(me, body)],
   ['PATCH', 'projects/:id', 'member', ({ me, body, params }) => D.updateProject(me, params[0], body)],
+  ['DELETE', 'projects/:id', 'member', ({ me, params }) => D.deleteProject(me, params[0])],
 
   ['PUT', 'site', 'editor', ({ me, body }) => D.saveSiteDraft(me, body)],
   ['POST', 'site/publish', 'editor', ({ me }) => D.publishSite(me)],

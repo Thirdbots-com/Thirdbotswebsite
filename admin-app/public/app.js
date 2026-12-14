@@ -328,9 +328,9 @@ function openTask(id, draft) {
   <span>Project</span><select data-p="pj">${opt([['', 'No project'], ...Object.entries(PJ).map(([k, [n]]) => [k, n])], t.pj)}</select>
   <span>Label</span><input type="text" data-p="l" maxlength="40" value="${esc(t.l)}" placeholder="e.g. Design"></div>
   <label class="f">Description<textarea data-p="desc" placeholder="Add details, links or a checklist">${esc(t.desc)}</textarea></label>
-  <div id="pcm">${t.id ? '<p class="muted small">Loading comments…</p>' : '<p class="muted small">Give the task a title to save it. Comments open after that.</p>'}</div></div>`;
+  <div id="pcm">${t.id ? '<p class="muted small">Loading comments…</p>' : '<div style="display:flex;gap:8px;justify-content:flex-end;align-items:center"><span class="muted small" style="margin-right:auto">Comments open after the task is created.</span><button type="button" class="btn" id="pcancel">Cancel</button><button type="button" class="btn ink" id="pcreate">' + I('plus') + 'Create task</button></div>'}</div></div>`;
   const dirtyFields = new Set();
-  const save = field => { if (field) dirtyFields.add(field); later('task-' + (t.id || 'new'), async () => {
+  const save = field => { if (!t.id) return; if (field) dirtyFields.add(field); later('task-' + (t.id || 'new'), async () => {
     if (!t.id) {
       if (!t.t.trim() || creating) return;
       creating = api('POST', 'tasks', t);
@@ -338,7 +338,17 @@ function openTask(id, draft) {
     } else { const patch = {}; dirtyFields.forEach(k => patch[k] = t[k]); dirtyFields.clear(); await api('PATCH', 'tasks/' + t.id, patch) }
   }, field === 'desc' || field === 't' || !t.id ? 800 : 10) };
   const close = async () => { await flush('task-' + (t.id || 'new')); if (creating) await creating.catch(() => {}); $('#peek').classList.remove('on'); $('#scrim').classList.remove('on'); if (location.hash.startsWith('#tasks/')) history.replaceState(null, '', '#tasks'); if (location.hash.startsWith('#tasks')) drawTasks(); else go(); counts() };
-  $('#px').onclick = close; $('#scrim').onclick = close;
+  const discard = () => !t.id && (t.t.trim() || t.desc.trim()) ? confirm('Discard this new task? It has not been created yet.') : true;
+  const closeNew = () => { if (discard()) close() };
+  $('#px').onclick = closeNew; $('#scrim').onclick = closeNew;
+  const create = async () => {
+    if (!t.t.trim()) { toast('Give the task a title first'); return $('#ptt').focus() }
+    if (creating) return; const b = $('#pcreate'); b.disabled = true; b.textContent = 'Creating…';
+    creating = api('POST', 'tasks', t);
+    try { const r = await creating; Object.assign(t, r); S.tasks.push(t); toast(`TB-${t.id} created`); creating = null; close() }
+    catch (e) { creating = null; fail(e); b.disabled = false; b.innerHTML = I('plus') + 'Create task' }
+  };
+  if (!t.id) { $('#pcreate').onclick = create; $('#pcancel').onclick = closeNew; $('#ptt').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); create() } } }
   const del = $('#pdel'); if (del) del.onclick = async () => { if (!confirm(`Delete TB-${t.id}? This can't be undone.`)) return; try { pending.delete('task-' + t.id); await api('DELETE', 'tasks/' + t.id); S.tasks = S.tasks.filter(x => x !== t); toast('Task deleted'); close() } catch (e) { fail(e) } };
   $('#ptt').oninput = e => { t.t = e.target.value; if (t.id && !t.t.trim()) return; save(t.id ? 't' : null) };
   $$('#peek [data-p]').forEach(i => i.oninput = i.onchange = () => { t[i.dataset.p] = i.dataset.p === 'p' ? +i.value : i.value; save(t.id ? i.dataset.p : null) });
@@ -359,10 +369,15 @@ document.addEventListener('click', e => { if (e.target.closest('[data-acc]')) ui
 /* ---------- Projects ---------- */
 R.projects = () => `<div class="ph"><div><h1>Projects</h1><p>Bigger goals, each with its own tasks and progress.</p></div><button class="btn ink" id="newp">${I('plus')}New project</button></div>
 ${S.projects.length ? `<div class="g2">${S.projects.map(p => { const ts = S.tasks.filter(t => t.pj === p.id), d = ts.filter(t => t.s === 'done').length, pc = ts.length ? Math.round(d / ts.length * 100) : 0, people = [...new Set(ts.map(t => t.a).filter(Boolean))];
-  return `<div class="card pj"><div style="display:flex;align-items:center;gap:10px"><span style="width:10px;height:10px;border-radius:3px;background:${esc(p.color)}"></span><span class="muted small">${ts.length} tasks · ${ts.length - d} open</span><span class="avs" style="margin-left:auto">${people.map(av).join('')}</span></div><h3>${esc(p.name)}</h3><div class="prog"><i style="width:${pc}%"></i></div><div style="display:flex;justify-content:space-between" class="small muted"><span>${pc}% done</span><span>${p.target_date ? 'Target ' + fmt(String(p.target_date).slice(0, 10)) : p.status === 'active' ? 'Ongoing' : esc(p.status)}</span></div><button class="btn sm" style="justify-self:start" data-pjgo="${p.id}">Open tasks</button></div>` }).join('')}</div>` : `<div class="card">${empty('No projects yet.', 'Group related tasks into a project, like “ZeroLeak launch” or a client name.')}</div>`}`;
+  return `<div class="card pj"><div style="display:flex;align-items:center;gap:10px"><span style="width:10px;height:10px;border-radius:3px;background:${esc(p.color)}"></span><span class="muted small">${ts.length} tasks · ${ts.length - d} open</span><span class="avs" style="margin-left:auto">${people.map(av).join('')}</span></div><h3>${esc(p.name)}</h3><div class="prog"><i style="width:${pc}%"></i></div><div style="display:flex;justify-content:space-between" class="small muted"><span>${pc}% done</span><span>${p.target_date ? 'Target ' + fmt(String(p.target_date).slice(0, 10)) : p.status === 'active' ? 'Ongoing' : esc(p.status)}</span></div><div style="display:flex;gap:8px"><button class="btn sm" data-pjgo="${p.id}">Open tasks</button>${p.created_by === ME.id || canEdit() ? `<button class="btn ghost sm danger" data-pjdel="${p.id}" style="margin-left:auto">${I('trash')}Delete</button>` : ''}</div></div>` }).join('')}</div>` : `<div class="card">${empty('No projects yet.', 'Group related tasks into a project, like “ZeroLeak launch” or a client name.')}</div>`}`;
 const PCOL = ['#5a6b4e', '#141413', '#a0603a', '#7a4f7a', '#3d5a99', '#2f6f6a'];
 A.projects = () => {
   $$('[data-pjgo]').forEach(b => b.onclick = () => { ui.pj = b.dataset.pjgo; location.hash = 'tasks' });
+  $$('[data-pjdel]').forEach(b => b.onclick = async () => {
+    const p = S.projects.find(x => x.id === b.dataset.pjdel), n = S.tasks.filter(t => t.pj === p.id).length;
+    if (!confirm(`Delete the project “${p.name}”?${n ? ` Its ${n} task${n > 1 ? 's' : ''} will stay, without a project.` : ''} This can't be undone.`)) return;
+    try { await api('DELETE', 'projects/' + p.id); S.projects = S.projects.filter(x => x !== p); S.tasks.forEach(t => { if (t.pj === p.id) t.pj = '' }); if (ui.pj === p.id) ui.pj = ''; index(); toast('Project deleted'); go() } catch (e) { fail(e) }
+  });
   $('#newp').onclick = async () => { const name = (prompt('Project name') || '').trim(); if (!name) return; try { const p = await api('POST', 'projects', { name, color: PCOL[S.projects.length % PCOL.length] }); S.projects.push(p); index(); toast('Project created'); go() } catch (e) { fail(e) } };
 };
 
