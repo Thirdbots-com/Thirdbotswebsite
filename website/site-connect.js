@@ -196,6 +196,7 @@
     try {
       const hero = site.hero || {};
       setText($('.hero h1'), hero.headline);
+      if (hero.headline && window.tbSplit) window.tbSplit($('.hero h1'));
       setText($('.hero .lede'), hero.intro);
       setText($('.hero .cta .btn'), hero.cta);
       if (Array.isArray(site.services)) renderServices(site.services);
