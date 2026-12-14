@@ -59,6 +59,8 @@ Both Vercel projects are linked to GitHub (`Thirdbots/Thirdbotswebsite`, branch 
 - `thirdbots-site` builds from the `website` folder.
 - `thirdbots-admin` builds from the `admin-app` folder.
 
+The Vercel account is on the Hobby plan, so it only builds commits whose author is the GitHub user **Thirdbots** (the GitHub login linked to Vercel). Commits by any other GitHub account are blocked. The owner chose to have this repo's local git config commit as Thirdbots (`user.name=Thirdbots`, `user.email=368696741+Thirdbots@users.noreply.github.com`). To let teammates' own pushes deploy, move Vercel to Pro and add them to the team.
+
 ## Open items
 
 1. **Sign-in codes go to Spam.** They come from Neon's shared sender `auth@mail.myneon.app`. Fix: in the Neon console → Auth → Email, use your own SMTP (for example support@thirdbots.com through Hostinger). Enter that mailbox password there yourself.
