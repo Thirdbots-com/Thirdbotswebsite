@@ -53,27 +53,20 @@ All four are Admins. Consider moving people who only need tasks, docs and leads 
 - `22e0d03`: `admin-app/proxy.ts` finishes "Continue with Google". Before it, Google sign-ins never completed.
 - `745c611`: "Edit name" in Team access. Admins can rename anyone; people can rename themselves.
 
-## How to deploy right now
+## How to deploy
 
-Vercel is **not linked to GitHub yet**, so pushes don't deploy on their own. Vercel also blocks CLI deploys from a git folder, because the commit author's email isn't a Vercel team member. Until GitHub is linked, deploy a clean copy:
-
-```bash
-git archive HEAD:admin-app | tar -x -C <empty folder>   # or HEAD:website
-cp -r admin-app/.vercel <that folder>/                    # or website/.vercel
-cd <that folder> && npx vercel@69 deploy --prod --yes --scope thirdbots
-```
-
-Neither Vercel project has a Root Directory set (it is `null`), because the CLI deploys from inside each folder.
+Both Vercel projects are linked to GitHub (`Thirdbots/Thirdbotswebsite`, branch `main`), so every push to `main` deploys on its own:
+- `thirdbots-site` builds from the `website` folder.
+- `thirdbots-admin` builds from the `admin-app` folder.
 
 ## Open items
 
-1. **Link GitHub to Vercel.** In Vercel → `thirdbots-site` → Settings → Git → Connect, install the Vercel GitHub app on the **Thirdbots** organization and allow `Thirdbotswebsite`. Then connect both projects and set Root Directory to `website` and `admin-app`. Every push to `main` will then deploy.
-2. **Sign-in codes go to Spam.** They come from Neon's shared sender `auth@mail.myneon.app`. Fix: in the Neon console → Auth → Email, use your own SMTP (for example support@thirdbots.com through Hostinger). Enter that mailbox password there yourself.
-3. **Own Google login client.** The Google screen says "continue to Neon Auth". Create a Google OAuth client in Google Cloud and add it in Neon Auth to show Thirdbots instead.
-4. **Security tidy-ups.**
+1. **Sign-in codes go to Spam.** They come from Neon's shared sender `auth@mail.myneon.app`. Fix: in the Neon console → Auth → Email, use your own SMTP (for example support@thirdbots.com through Hostinger). Enter that mailbox password there yourself.
+2. **Own Google login client.** The Google screen says "continue to Neon Auth". Create a Google OAuth client in Google Cloud and add it in Neon Auth to show Thirdbots instead.
+3. **Security tidy-ups.**
    - Turn on two-factor sign-in for the Vercel account.
    - Make a fresh Gemini API key before wider use; the free tier may let Google use the data.
-5. **Optional.**
+4. **Optional.**
    - A "Copy invite message" button in Team access.
    - Delete the Neon test branch when no longer needed.
    - The old static admin preview (`admin/`, git-ignored) can be thrown away.
