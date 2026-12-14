@@ -1,0 +1,26 @@
+/**
+ * Uploads, sent as multipart form data with a `file` field and a `purpose`:
+ * "doc" makes a doc from a PDF, Markdown or text file; "receipt" stores a receipt for Money.
+ */
+import { NextResponse, type NextRequest } from 'next/server';
+import { HttpError, requireMember } from '@/lib/member';
+import * as D from '@/lib/data';
+
+export async function POST(req: NextRequest) {
+  try {
+    const me = await requireMember('member');
+    const form = await req.formData().catch(() => null);
+    const file = form?.get('file');
+    if (!form || !(file instanceof File)) throw new HttpError(400, 'Choose a file to upload.');
+    if (file.size > D.MAX_FILE) throw new HttpError(413, 'Files can be up to 4 MB.');
+    const upload = { name: file.name || 'file', mime: file.type, bytes: Buffer.from(await file.arrayBuffer()) };
+    const purpose = form.get('purpose');
+    if (purpose === 'doc') return NextResponse.json(await D.createDocFromUpload(me, upload, String(form.get('category') ?? '')));
+    if (purpose === 'receipt') return NextResponse.json(await D.saveReceipt(me, upload));
+    throw new HttpError(400, 'Unknown upload.');
+  } catch (e) {
+    if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status });
+    console.error(e);
+    return NextResponse.json({ error: 'The upload failed. Try again.' }, { status: 500 });
+  }
+}

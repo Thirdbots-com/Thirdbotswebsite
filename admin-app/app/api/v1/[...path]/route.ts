@@ -42,6 +42,10 @@ const routes: RouteDef[] = [
   ['POST', 'docs', 'member', ({ me, body }) => D.createDoc(me, body)],
   ['PATCH', 'docs/:id', 'member', ({ me, body, params }) => D.updateDoc(me, params[0], body)],
   ['DELETE', 'docs/:id', 'member', ({ me, params }) => D.deleteDoc(me, params[0])],
+
+  ['POST', 'money', 'member', ({ me, body }) => D.createMoney(me, body)],
+  ['PUT', 'money/:id', 'member', ({ me, body, params }) => D.updateMoney(me, params[0], body)],
+  ['DELETE', 'money/:id', 'member', ({ me, params }) => D.deleteMoney(me, params[0])],
 ];
 
 function match(method: string, path: string[]) {

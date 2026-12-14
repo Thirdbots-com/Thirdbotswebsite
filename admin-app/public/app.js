@@ -64,8 +64,8 @@ const stName = k => (ST.find(s => s[0] === k) || [, k])[1];
 const empty = (title, text) => `<div class="empty"><b>${title}</b>${text}</div>`;
 
 /* ---------- router ---------- */
-const T = { home: 'My day', inbox: 'Inbox', analytics: 'Analytics', homepage: 'Home page', pages: 'Pages and policies', leads: 'Leads', settings: 'Settings', tasks: 'Tasks', projects: 'Projects', docs: 'Docs', team: 'Team' };
-const GRP = { analytics: 'Website', homepage: 'Website', pages: 'Website', leads: 'Website', settings: 'Website', tasks: 'Team', projects: 'Team', docs: 'Team', team: 'Team' };
+const T = { home: 'My day', inbox: 'Inbox', analytics: 'Analytics', homepage: 'Home page', pages: 'Pages and policies', leads: 'Leads', settings: 'Settings', tasks: 'Tasks', projects: 'Projects', docs: 'Docs', money: 'Money', team: 'Team' };
+const GRP = { analytics: 'Website', homepage: 'Website', pages: 'Website', leads: 'Website', settings: 'Website', tasks: 'Team', projects: 'Team', docs: 'Team', money: 'Team', team: 'Team' };
 let ui = { range: 30, view: 'board', mine: false, pj: '', pol: 'privacy', set: 'brand' };
 function go() {
   const [r, arg] = (location.hash.slice(1) || 'home').split('/'); const k = T[r] ? r : 'home';
@@ -318,6 +318,7 @@ let creating = null;
 function openTask(id, draft) {
   const t = draft || S.tasks.find(x => x.id == id); if (!t) { if (id) toast(`TB-${id} was not found`); return }
   const opt = (pairs, cur) => pairs.map(([k, n]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  $('#peek').classList.remove('wide');
   $('#peek').innerHTML = `<div class="ph2">${t.id ? 'TB-' + t.id : 'New task'}${PJ[t.pj] ? `<span>·</span>${esc(PJ[t.pj][0])}` : ''}${t.id ? `<button class="btn ghost sm" style="margin-left:auto" id="pdel">${I('trash')}Delete</button>` : '<span style="margin-left:auto"></span>'}<button class="btn ghost sm" id="px" aria-label="Close">${I('x')}</button></div>
   <div class="pb2"><label class="sr" for="ptt">Title</label><textarea id="ptt" class="serif" style="font-size:26px;border:0;padding:0;min-height:0;background:transparent;line-height:1.15" rows="2" maxlength="300" placeholder="Task title">${esc(t.t)}</textarea>
   <div class="props"><span>Status</span><select data-p="s">${opt(ST, t.s)}</select>
@@ -365,24 +366,257 @@ A.projects = () => {
   $('#newp').onclick = async () => { const name = (prompt('Project name') || '').trim(); if (!name) return; try { const p = await api('POST', 'projects', { name, color: PCOL[S.projects.length % PCOL.length] }); S.projects.push(p); index(); toast('Project created'); go() } catch (e) { fail(e) } };
 };
 
+/* ---------- Markdown reader ---------- */
+/* Everything is escaped first; only the formatting below turns into HTML. Links must be http(s), mailto or in-page. */
+const safeUrl = u => /^(https?:\/\/|mailto:|#|\/(?!\/))/i.test(u) ? u : '';
+function mdInline(t) {
+  return String(t).split(/(`[^`\n]+`)/).map((part, i) => {
+    if (i % 2) return `<code>${esc(part.slice(1, -1))}</code>`;
+    let s = esc(part);
+    s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, u) => /^https:\/\//i.test(u) ? `<img src="${u}" alt="${alt}" loading="lazy">` : alt);
+    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, txt, u) => safeUrl(u) ? `<a href="${u}" ${u.startsWith('#') ? '' : 'target="_blank" rel="noopener noreferrer"'}>${txt}</a>` : txt);
+    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (m, pre, u) => `${pre}<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
+    s = s.replace(/\*\*(.+?)\*\*|__(.+?)__/g, (m, a, b) => `<strong>${a ?? b}</strong>`);
+    s = s.replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, '$1<em>$2</em>').replace(/(^|[^_\w])_(?!\s)(.+?)_(?!\w)/g, '$1<em>$2</em>');
+    s = s.replace(/~~(.+?)~~/g, '<del>$1</del>');
+    return s;
+  }).join('');
+}
+function mdRender(src) {
+  const lines = String(src || '').replace(/\r\n?/g, '\n').split('\n'), out = [];
+  let i = 0;
+  const isTableSep = l => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+  const cells = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+  const listRe = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim()) { i++; continue }
+    let m;
+    if ((m = l.match(/^\s*(```|~~~)\s*([\w+-]*)/))) {
+      const fence = m[1], body = []; i++;
+      while (i < lines.length && !lines[i].trim().startsWith(fence)) body.push(lines[i++]);
+      i++; out.push(`<pre><code>${esc(body.join('\n'))}</code></pre>`); continue;
+    }
+    if ((m = l.match(/^\s*(#{1,6})\s+(.*?)\s*#*\s*$/))) { const n = m[1].length; out.push(`<h${n}>${mdInline(m[2])}</h${n}>`); i++; continue }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { out.push('<hr>'); i++; continue }
+    if (/^\s*>/.test(l)) { const q = []; while (i < lines.length && /^\s*>/.test(lines[i])) q.push(lines[i++].replace(/^\s*>\s?/, '')); out.push(`<blockquote>${mdRender(q.join('\n'))}</blockquote>`); continue }
+    if (l.includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      const head = cells(l); i += 2; const rows = [];
+      while (i < lines.length && lines[i].includes('|') && lines[i].trim()) rows.push(cells(lines[i++]));
+      out.push(`<div class="mdt"><table><thead><tr>${head.map(c => `<th>${mdInline(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${head.map((_, j) => `<td>${mdInline(r[j] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+      continue;
+    }
+    if (listRe.test(l)) {
+      /* Nested lists by indentation: a stack of open lists. */
+      const stack = []; let html = '';
+      while (i < lines.length && (listRe.test(lines[i]) || (lines[i].trim() && /^\s{2,}/.test(lines[i]) && stack.length))) {
+        const lm = lines[i].match(listRe);
+        if (!lm) { html += ' ' + mdInline(lines[i].trim()); i++; continue }
+        const ind = lm[1].replace(/\t/g, '  ').length, tag = /\d/.test(lm[2]) ? 'ol' : 'ul';
+        while (stack.length && ind < stack[stack.length - 1].ind) html += `</li></${stack.pop().tag}>`;
+        if (stack.length && ind === stack[stack.length - 1].ind && tag !== stack[stack.length - 1].tag) html += `</li></${stack.pop().tag}>`;
+        if (!stack.length || ind > stack[stack.length - 1].ind) { stack.push({ ind, tag }); html += `<${tag}>` } else html += '</li>';
+        const task = lm[3].match(/^\[( |x|X)\]\s+(.*)$/);
+        html += task ? `<li class="task"><input type="checkbox" disabled ${task[1] !== ' ' ? 'checked' : ''}> ${mdInline(task[2])}` : `<li>${mdInline(lm[3])}`;
+        i++;
+      }
+      while (stack.length) html += `</li></${stack.pop().tag}>`;
+      out.push(html); continue;
+    }
+    const para = [];
+    while (i < lines.length && lines[i].trim() && !/^\s*(#{1,6}\s|>|```|~~~)/.test(lines[i]) && !listRe.test(lines[i]) && !(lines[i].includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1]))) para.push(lines[i++]);
+    out.push(`<p>${para.map(mdInline).join('<br>')}</p>`);
+  }
+  return out.join('\n');
+}
+
+/* ---------- uploads ---------- */
+async function upload(file, purpose, extra = {}) {
+  if (file.size > 4 * 1024 * 1024) throw new Error(`${file.name} is over 4 MB. Make it smaller, then try again.`);
+  const fd = new FormData(); fd.append('file', file); fd.append('purpose', purpose); Object.entries(extra).forEach(([k, v]) => fd.append(k, v));
+  const r = await fetch('/api/files', { method: 'POST', body: fd });
+  if (r.status === 401) { location.assign('/sign-in'); throw new Error('Signed out') }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || (r.status === 413 ? 'That file is too big. Files can be up to 4 MB.' : 'The upload failed. Try again.'));
+  return data;
+}
+const kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+function saveText(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000) }
+
 /* ---------- Docs ---------- */
-R.docs = () => `<div class="ph"><div><h1>Docs</h1><p>Guides, checklists and notes the team keeps in one place.</p></div><button class="btn ink" id="newd">${I('plus')}New doc</button></div>
-${S.docs.length ? `<div class="g3">${S.docs.map(d => `<button class="card doc" type="button" data-doc="${d.id}">${d.category ? `<span class="chip">${esc(d.category)}</span>` : ''}<b>${esc(d.title)}</b><span class="muted">${esc((d.body || '').replace(/[#*_>`-]/g, '').slice(0, 110)) || 'Empty doc'}</span><span style="display:flex;align-items:center;gap:8px;margin-top:6px">${av(d.author_id)}<small class="muted">Edited ${ago(d.updated_at)}</small></span></button>`).join('')}</div>` : `<div class="card">${empty('No docs yet.', `Start with how you run a client project, or ask ${AI} to draft a launch checklist.`)}</div>`}`;
-A.docs = () => {
-  $('#newd').onclick = async () => { try { const r = await api('POST', 'docs', { title: 'Untitled' }); const d = { id: r.id, title: 'Untitled', category: '', body: '', author_id: ME.id, updated_at: new Date().toISOString() }; S.docs.unshift(d); openDoc(d, true) } catch (e) { fail(e) } };
+const FMT = { md: 'Markdown', txt: 'Text', pdf: 'PDF' };
+const docPreview = d => d.format === 'pdf' ? `PDF · ${esc(d.file_name || '')}${d.file_size ? ' · ' + kb(d.file_size) : ''}` : esc((d.format === 'txt' ? d.body || '' : (d.body || '').replace(/[#*_>`|~-]/g, '')).replace(/\s+/g, ' ').trim().slice(0, 110)) || 'Empty doc';
+R.docs = () => `<div class="ph"><div><h1>Docs</h1><p>Guides, checklists and notes the team keeps in one place. Upload PDF, Markdown or text files, or write a new doc.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="updoc">${I('upload')}Upload files</button><button class="btn ink" id="newd">${I('plus')}New doc</button></div></div>
+<input type="file" id="docfile" accept=".pdf,.md,.markdown,.txt,application/pdf,text/markdown,text/plain" multiple hidden>
+<div class="dropz" id="dropz" hidden><b>Drop files to upload</b><span>PDF, Markdown (.md) or text (.txt), up to 4 MB each</span></div>
+${S.docs.length ? `<div class="filt"><input type="search" id="dq" placeholder="Search docs" value="${esc(ui.dq || '')}" style="max-width:320px;height:32px"></div><div class="g3" id="dgrid"></div>` : `<div class="card">${empty('No docs yet.', `Upload a PDF, Markdown or text file, start a new doc, or ask ${AI} to draft a launch checklist.`)}</div>`}`;
+function drawDocs() {
+  const g = $('#dgrid'); if (!g) return; const q = (ui.dq || '').toLowerCase();
+  const list = S.docs.filter(d => !q || [d.title, d.category, d.body, d.file_name].some(x => (x || '').toLowerCase().includes(q)));
+  g.innerHTML = list.map(d => `<button class="card doc" type="button" data-doc="${d.id}"><span style="display:flex;gap:6px;flex-wrap:wrap">${d.category ? `<span class="chip">${esc(d.category)}</span>` : ''}${d.format !== 'md' || d.file_name ? `<span class="chip ${d.format === 'pdf' ? 'bad' : 'info'}">${FMT[d.format] || 'Doc'}</span>` : ''}</span><b>${esc(d.title)}</b><span class="muted">${docPreview(d)}</span><span style="display:flex;align-items:center;gap:8px;margin-top:6px">${av(d.author_id)}<small class="muted">Edited ${ago(d.updated_at)}</small></span></button>`).join('') || `<p class="muted">No docs match “${esc(ui.dq)}”.</p>`;
   $$('[data-doc]').forEach(b => b.onclick = () => openDoc(S.docs.find(d => d.id === b.dataset.doc)));
+}
+async function uploadDocs(files) {
+  files = [...files]; if (!files.length) return;
+  const bad = files.find(f => !/\.(pdf|md|markdown|txt)$/i.test(f.name)); if (bad) return toast(`${bad.name}: docs take PDF, Markdown (.md) or text (.txt) files`);
+  let done = 0;
+  for (const f of files) {
+    toast(`Uploading ${f.name}…`);
+    try { const d = await upload(f, 'doc'); S.docs.unshift(d); done++ } catch (e) { fail(e) }
+  }
+  if (done) { toast(done === 1 ? 'Uploaded' : `${done} files uploaded`); if (location.hash.startsWith('#docs')) go(); if (done === 1 && files.length === 1) openDoc(S.docs[0]) }
+}
+A.docs = () => {
+  $('#newd').onclick = async () => { try { const r = await api('POST', 'docs', { title: 'Untitled' }); const d = { id: r.id, title: 'Untitled', category: '', body: '', format: 'md', author_id: ME.id, updated_at: new Date().toISOString() }; S.docs.unshift(d); openDoc(d, true) } catch (e) { fail(e) } };
+  $('#updoc').onclick = () => $('#docfile').click();
+  $('#docfile').onchange = e => { uploadDocs(e.target.files); e.target.value = '' };
+  const dq = $('#dq'); if (dq) dq.oninput = () => { ui.dq = dq.value; drawDocs() };
+  drawDocs();
+  /* Drag files anywhere onto the Docs page. */
+  const v = $('#view'), z = $('#dropz'); let depth = 0;
+  v.ondragenter = e => { if (![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); depth++; z.hidden = false };
+  v.ondragover = e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault() };
+  v.ondragleave = () => { if (--depth <= 0) { depth = 0; z.hidden = true } };
+  v.ondrop = e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); depth = 0; z.hidden = true; uploadDocs(e.dataTransfer.files) };
 };
 function openDoc(d, isNew) {
-  $('#peek').innerHTML = `<div class="ph2">Doc<button class="btn ghost sm" style="margin-left:auto" id="ddel">${I('trash')}Delete</button><button class="btn ghost sm" id="px" aria-label="Close">${I('x')}</button></div>
-  <div class="pb2"><textarea id="dtt" class="serif" style="font-size:26px;border:0;padding:0;min-height:0;background:transparent;line-height:1.15" rows="1" maxlength="160" placeholder="Title">${esc(d.title)}</textarea>
+  const isPdf = d.format === 'pdf', isTxt = d.format === 'txt';
+  let mode = isNew || (!isPdf && !(d.body || '').trim()) ? 'edit' : 'read';
+  $('#peek').classList.add('wide');
+  $('#peek').innerHTML = `<div class="ph2">${isPdf ? 'PDF' : isTxt ? 'Text file' : 'Doc'}${d.file_name ? `<span>·</span><span class="small">${esc(d.file_name)}${d.file_size ? ' · ' + kb(d.file_size) : ''}</span>` : ''}<span style="margin-left:auto"></span>
+   ${isPdf ? '' : `<div class="seg" id="dmode"><button data-m="read">Read</button><button data-m="edit">Edit</button></div>`}
+   <button class="btn ghost sm" id="ddl" title="Download">${I('down')}<span class="hide-s">Download</span></button><button class="btn ghost sm" id="ddel">${I('trash')}<span class="hide-s">Delete</span></button><button class="btn ghost sm" id="px" aria-label="Close">${I('x')}</button></div>
+  <div class="pb2 ${isPdf ? 'pdfw' : ''}"><textarea id="dtt" class="serif" style="font-size:26px;border:0;padding:0;min-height:0;background:transparent;line-height:1.15" rows="1" maxlength="160" placeholder="Title">${esc(d.title)}</textarea>
   <div class="props"><span>Category</span><input type="text" id="dcat" maxlength="40" value="${esc(d.category || '')}" placeholder="e.g. Process"></div>
-  <label class="sr" for="dbody">Text</label><textarea id="dbody" class="docbody" placeholder="Write here. Simple markdown works: # headings, - lists, **bold**.">${esc(d.body || '')}</textarea></div>`;
-  const save = () => { d.updated_at = new Date().toISOString(); later('doc-' + d.id, () => api('PATCH', 'docs/' + d.id, { title: d.title || 'Untitled', category: d.category, body: d.body })) };
-  $('#dtt').oninput = e => { d.title = e.target.value; save() }; $('#dcat').oninput = e => { d.category = e.target.value; save() }; $('#dbody').oninput = e => { d.body = e.target.value; save() };
-  const close = async () => { await flush('doc-' + d.id); $('#peek').classList.remove('on'); $('#scrim').classList.remove('on'); if (location.hash === '#docs') go() };
+  ${isPdf ? `<div class="pdfbox"><iframe src="/api/files/${esc(d.file_id)}" title="${esc(d.title)}"></iframe></div><p class="small muted">PDF not showing? <a href="/api/files/${esc(d.file_id)}" target="_blank" rel="noopener">Open it in a new tab</a>.</p>`
+    : `<div id="dread" class="md"></div><div id="dedit"><label class="sr" for="dbody">Text</label><textarea id="dbody" class="docbody" placeholder="${isTxt ? 'Plain text.' : 'Write here. Markdown works: # headings, - lists, **bold**, [links](https://…), tables.'}">${esc(d.body || '')}</textarea></div>`}</div>`;
+  const save = () => { d.updated_at = new Date().toISOString(); later('doc-' + d.id, () => api('PATCH', 'docs/' + d.id, { title: d.title || 'Untitled', category: d.category, ...(isPdf ? {} : { body: d.body }) })) };
+  const show = () => {
+    if (isPdf) return;
+    $$('#dmode button').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
+    $('#dread').hidden = mode !== 'read'; $('#dedit').hidden = mode !== 'edit';
+    if (mode === 'read') $('#dread').innerHTML = (d.body || '').trim() ? (isTxt ? `<pre class="txt">${esc(d.body)}</pre>` : mdRender(d.body)) : '<p class="muted">This doc is empty. Press Edit to write.</p>';
+  };
+  $$('#dmode button').forEach(b => b.onclick = () => { mode = b.dataset.m; show(); if (mode === 'edit') $('#dbody').focus() });
+  $('#dtt').oninput = e => { d.title = e.target.value; save() }; $('#dcat').oninput = e => { d.category = e.target.value; save() };
+  if (!isPdf) $('#dbody').oninput = e => { d.body = e.target.value; save() };
+  $('#ddl').onclick = () => { if (isPdf) location.assign(`/api/files/${d.file_id}?download=1`); else saveText(d.file_name || `${(d.title || 'doc').replace(/[\\/:*?"<>|]+/g, '')}.${isTxt ? 'txt' : 'md'}`, d.body || '', isTxt ? 'text/plain' : 'text/markdown') };
+  const close = async () => { await flush('doc-' + d.id); $('#peek').classList.remove('on', 'wide'); $('#scrim').classList.remove('on'); if (location.hash === '#docs') go() };
   $('#px').onclick = close; $('#scrim').onclick = close;
   $('#ddel').onclick = async () => { if (!confirm(`Delete “${d.title}”? This can't be undone.`)) return; try { pending.delete('doc-' + d.id); await api('DELETE', 'docs/' + d.id); S.docs = S.docs.filter(x => x !== d); toast('Doc deleted'); close() } catch (e) { fail(e) } };
+  show();
   $('#peek').classList.add('on'); $('#scrim').classList.add('on'); (isNew ? $('#dtt') : $('#px')).focus(); if (isNew) $('#dtt').select();
+}
+
+/* ---------- Money ---------- */
+const INR = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
+const rs = n => INR.format(n).replace(/\.00$/, '');
+const METHODS = ['UPI', 'Card', 'Bank transfer', 'Cash', 'Other'];
+const monthKey = d => d.slice(0, 7);
+const monthName = k => new Date(k + '-01T00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const canMoney = e => e.by === ME.id || isAdmin();
+const pname = id => PEOPLE[id]?.name || (id ? 'Former member' : 'Company');
+ui.mm = iso(new Date()).slice(0, 7); ui.mk = ''; ui.mw = ''; ui.mc = '';
+function moneyRows() { return S.money.filter(e => (!ui.mm || monthKey(e.d) === ui.mm) && (!ui.mk || e.k === ui.mk) && (!ui.mw || e.who === ui.mw) && (!ui.mc || e.cat === ui.mc)) }
+R.money = () => {
+  const months = [...new Set([iso(new Date()).slice(0, 7), ...S.money.map(e => monthKey(e.d))])].sort().reverse();
+  const cats = [...new Set([...S.moneyCategories.expense, ...S.moneyCategories.income, ...S.money.map(e => e.cat)])];
+  const opt = (pairs, cur) => pairs.map(([k, n]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  return `<div class="ph"><div><h1>Money</h1><p>What the team spends and what comes in. Everyone on the team can see this.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="mcsv">${I('down')}Export CSV</button><button class="btn" id="madd-in">${I('plus')}Money in</button><button class="btn ink" id="madd-out">${I('plus')}Add expense</button></div></div>
+  <div class="filt" style="flex-wrap:wrap"><select id="fm" style="width:auto;height:30px">${opt([['', 'All time'], ...months.map(m => [m, monthName(m)])], ui.mm)}</select>
+   <div class="seg" id="fk">${[['', 'All'], ['expense', 'Money out'], ['income', 'Money in']].map(([k, n]) => `<button class="${ui.mk === k ? 'on' : ''}" data-k="${k}">${n}</button>`).join('')}</div>
+   <select id="fw" style="width:auto;height:30px">${opt([['', 'Everyone'], ...S.team.map(m => [m.id, PEOPLE[m.id].name])], ui.mw)}</select>
+   <select id="fc" style="width:auto;height:30px">${opt([['', 'All categories'], ...cats.map(c => [c, c])], ui.mc)}</select></div>
+  <div id="mv"></div>`;
+};
+function drawMoney() {
+  const v = $('#mv'); if (!v) return;
+  const rows = moneyRows(), sum = (list, k) => list.filter(e => e.k === k).reduce((s, e) => s + e.amt, 0);
+  const inn = sum(rows, 'income'), out = sum(rows, 'expense'), allIn = sum(S.money, 'income'), allOut = sum(S.money, 'expense');
+  const period = ui.mm ? monthName(ui.mm) : 'All time';
+  if (!S.money.length) { v.innerHTML = `<div class="card">${empty('Nothing recorded yet.', 'Press Add expense when someone pays for something, and Money in when a client pays. Everyone sees the totals, so the team knows where money goes.')}</div>`; return }
+  const group = (list, key) => { const m = new Map(); list.forEach(e => { const k = key(e); const g = m.get(k) || { k, n: 0, c: 0 }; g.n += e.amt; g.c++; m.set(k, g) }); return [...m.values()].sort((a, b) => b.n - a.n) };
+  const bars = (list, color, label) => { const mx = Math.max(1, ...list.map(r => r.n)); return list.map(r => `<div class="bl mbl"><span title="${esc(label(r))}">${esc(label(r))}</span><span class="tr"><i style="width:${r.n / mx * 100}%;${color ? 'background:' + color : ''}"></i></span><b>${rs(r.n)}</b></div>`).join('') };
+  const exp = rows.filter(e => e.k === 'expense');
+  /* Last 6 months, in and out, ending at the chosen month (or this month). */
+  const end = new Date((ui.mm || iso(new Date()).slice(0, 7)) + '-01T00:00'), mlist = [];
+  for (let k = 5; k >= 0; k--) { const d = new Date(end.getFullYear(), end.getMonth() - k, 1); mlist.push(iso(d).slice(0, 7)) }
+  const base = S.money.filter(e => (!ui.mw || e.who === ui.mw) && (!ui.mc || e.cat === ui.mc));
+  const trend = mlist.map(m => ({ m, i: sum(base.filter(e => monthKey(e.d) === m), 'income'), o: sum(base.filter(e => monthKey(e.d) === m), 'expense') }));
+  const tmax = Math.max(1, ...trend.flatMap(t => [t.i, t.o]));
+  v.innerHTML = `<div class="stack"><div class="kp">
+   <div class="card kpi"><span>Money in · ${esc(period)}</span><b class="mon-in">${rs(inn)}</b><small class="muted">${plural(rows.filter(e => e.k === 'income').length, 'entry', 'entries')}</small></div>
+   <div class="card kpi"><span>Money out · ${esc(period)}</span><b class="mon-out">${rs(out)}</b><small class="muted">${plural(exp.length, 'entry', 'entries')}</small></div>
+   <div class="card kpi"><span>Net · ${esc(period)}</span><b>${inn - out < 0 ? '−' : ''}${rs(Math.abs(inn - out))}</b><small class="${inn - out >= 0 ? 'up' : 'down'}">${inn - out >= 0 ? 'More came in than went out' : 'More went out than came in'}</small></div>
+   <div class="card kpi"><span>Balance, all time</span><b>${allIn - allOut < 0 ? '−' : ''}${rs(Math.abs(allIn - allOut))}</b><small class="muted">${rs(allIn)} in, ${rs(allOut)} out</small></div></div>
+  <div class="g2"><div class="card"><div class="hd"><h3>Where the money goes</h3><span class="muted small">${esc(period)}</span></div><div class="bd barc">${bars(group(exp, e => e.cat), '#a0603a', r => r.k) || '<p class="muted">No expenses in this period.</p>'}</div></div>
+   <div class="card"><div class="hd"><h3>Who spent what</h3><span class="muted small">${esc(period)}</span></div><div class="bd barc">${bars(group(exp, e => e.who), '', r => `${pname(r.k)} (${r.c})`) || '<p class="muted">No expenses in this period.</p>'}</div></div></div>
+  <div class="card"><div class="hd"><h3>Last 6 months</h3><div class="legend"><span><i style="background:#5a6b4e"></i>In</span><span><i style="background:#a0603a"></i>Out</span></div></div><div class="bd"><div class="mtrend">${trend.map(t => `<div class="mcol" title="${esc(monthName(t.m))}: ${rs(t.i)} in, ${rs(t.o)} out"><div class="mbars"><i style="height:${t.i / tmax * 100}%;background:#5a6b4e"></i><i style="height:${t.o / tmax * 100}%;background:#a0603a"></i></div><small>${new Date(t.m + '-01T00:00').toLocaleDateString('en-GB', { month: 'short' })}</small></div>`).join('')}</div></div></div>
+  <div class="card" style="overflow-x:auto"><div class="hd"><h3>Entries</h3><span class="muted small">${rows.length} in ${esc(period.toLowerCase())}</span></div>${rows.length ? `<table style="min-width:700px"><thead><tr><th>Date</th><th>What</th><th>Who</th><th>Paid by</th><th class="n">Amount</th></tr></thead><tbody>
+   ${rows.map(e => `<tr class="mrow" data-money="${e.id}" tabindex="0"><td class="muted">${fmt(e.d)}</td><td><b style="font-weight:500">${esc(e.desc || e.cat)}</b>${e.rc ? ` <span title="Has a receipt">📎</span>` : ''}<br><span class="muted small">${esc(e.cat)}${PJ[e.pj] ? ' · ' + esc(PJ[e.pj][0]) : ''}</span></td><td><span style="display:inline-flex;align-items:center;gap:8px">${av(e.who)}${esc(pname(e.who))}</span></td><td class="muted">${esc(e.m || '–')}</td><td class="n ${e.k === 'income' ? 'mon-in' : 'mon-out'}"><b style="font-weight:500">${e.k === 'income' ? '+' : '−'}${rs(e.amt)}</b></td></tr>`).join('')}</tbody></table>` : empty('No entries match.', 'Change the month or filters above.')}</div></div>`;
+  $$('[data-money]').forEach(r => { r.onclick = () => openMoney(S.money.find(e => e.id === r.dataset.money)); r.onkeydown = ev => { if (ev.key === 'Enter') r.click() } });
+}
+A.money = () => {
+  $('#fm').onchange = e => { ui.mm = e.target.value; drawMoney() };
+  $$('#fk button').forEach(b => b.onclick = () => { ui.mk = b.dataset.k; $$('#fk button').forEach(x => x.classList.toggle('on', x === b)); drawMoney() });
+  $('#fw').onchange = e => { ui.mw = e.target.value; drawMoney() };
+  $('#fc').onchange = e => { ui.mc = e.target.value; drawMoney() };
+  $('#madd-out').onclick = () => openMoney(null, 'expense'); $('#madd-in').onclick = () => openMoney(null, 'income');
+  $('#mcsv').onclick = () => {
+    const rows = moneyRows(); if (!rows.length) return toast('Nothing to export for these filters');
+    const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csv = [['Date', 'Type', 'Amount (INR)', 'Category', 'Description', 'Person', 'Paid by', 'Project', 'Receipt'].join(','),
+      ...rows.map(e => [e.d, e.k === 'income' ? 'Money in' : 'Expense', e.amt, e.cat, e.desc, pname(e.who), e.m, PJ[e.pj]?.[0] || '', e.rc ? location.origin + '/api/files/' + e.rc : ''].map(q).join(','))].join('\r\n');
+    saveText(`thirdbots-money-${ui.mm || 'all-time'}.csv`, '﻿' + csv, 'text/csv');
+  };
+  drawMoney();
+};
+function openMoney(e, kind) {
+  const isNew = !e, ro = !isNew && !canMoney(e);
+  const m = e ? { ...e } : { k: kind, amt: '', d: iso(new Date()), cat: '', desc: '', who: ME.id, m: 'UPI', pj: '', rc: '', rn: '' };
+  const opt = (pairs, cur) => pairs.map(([k, n]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  const catOpts = () => { const list = [...S.moneyCategories[m.k]]; if (m.cat && !list.includes(m.cat)) list.unshift(m.cat); return opt([['', 'Choose…'], ...list.map(c => [c, c])], m.cat) };
+  $('#peek').classList.remove('wide');
+  $('#peek').innerHTML = `<div class="ph2">${isNew ? (m.k === 'income' ? 'Money in' : 'New expense') : m.k === 'income' ? 'Money in' : 'Expense'}${!isNew ? `<span>·</span>added by ${esc(pname(e.by))}` : ''}<span style="margin-left:auto"></span>${!isNew && !ro ? `<button class="btn ghost sm danger" id="mdel">${I('trash')}Delete</button>` : ''}<button class="btn ghost sm" id="px" aria-label="Close">${I('x')}</button></div>
+  <form class="pb2" id="mform" autocomplete="off">
+   ${ro ? '<div class="err-banner" style="background:var(--infob);color:var(--info)">Only the person who added this entry, or an admin, can change it.</div>' : ''}
+   <div class="seg" id="mk" style="justify-self:start">${[['expense', 'Expense'], ['income', 'Money in']].map(([k, n]) => `<button type="button" class="${m.k === k ? 'on' : ''}" data-k="${k}">${n}</button>`).join('')}</div>
+   <label class="f">Amount (₹)<input type="text" inputmode="decimal" id="mamt" value="${m.amt === '' ? '' : esc(m.amt)}" placeholder="0" required class="serif" style="font-size:26px;height:50px"></label>
+   <div class="props"><span>Date</span><input type="date" id="md" value="${esc(m.d)}" required>
+    <span>Category</span><select id="mcat" required>${catOpts()}</select>
+    <span id="mwhol">${m.k === 'income' ? 'Received by' : 'Spent by'}</span><select id="mwho">${opt([['', 'Company account'], ...S.team.filter(x => x.active || x.id === m.who).map(x => [x.id, PEOPLE[x.id].name])], m.who)}</select>
+    <span>Paid by</span><select id="mm">${opt(METHODS.map(x => [x, x]), m.m || 'Other')}</select>
+    <span>Project</span><select id="mpj">${opt([['', 'No project'], ...Object.entries(PJ).map(([k, [n]]) => [k, n])], m.pj)}</select></div>
+   <label class="f">What was it for?<input type="text" id="mdesc" maxlength="500" value="${esc(m.desc)}" placeholder="${m.k === 'income' ? 'e.g. Website build, first half, Acme' : 'e.g. Figma subscription for December'}"></label>
+   <div class="f"><span class="muted small">Receipt (photo or PDF, up to 4 MB)</span><div id="mrc"></div><input type="file" id="mrcf" accept="image/png,image/jpeg,image/webp,application/pdf" hidden></div>
+   ${ro ? '' : `<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="mcancel">Cancel</button><button type="submit" class="btn ink" id="msave">${isNew ? 'Save' : 'Save changes'}</button></div>`}
+  </form>`;
+  const rc = () => { $('#mrc').innerHTML = m.rc ? `<div class="li" style="border:0;padding:6px 0">${I('file')}<span class="t"><a href="/api/files/${esc(m.rc)}" target="_blank" rel="noopener">${esc(m.rn || 'Receipt')}</a></span>${ro ? '' : '<button type="button" class="btn ghost sm" id="mrcx">Remove</button>'}</div>` : ro ? '<p class="muted small">No receipt.</p>' : `<button type="button" class="btn sm" id="mrcb">${I('upload')}Attach receipt</button>`;
+    const b = $('#mrcb'); if (b) b.onclick = () => $('#mrcf').click(); const x = $('#mrcx'); if (x) x.onclick = () => { m.rc = ''; m.rn = ''; rc() } };
+  rc();
+  $('#mrcf').onchange = async ev => { const f = ev.target.files[0]; ev.target.value = ''; if (!f) return; const b = $('#mrcb'); if (b) { b.disabled = true; b.textContent = 'Uploading…' } try { const r = await upload(f, 'receipt'); m.rc = r.id; m.rn = r.name } catch (er) { fail(er) } rc() };
+  $$('#mk button').forEach(b => b.onclick = () => { m.k = b.dataset.k; m.cat = S.moneyCategories[m.k].includes(m.cat) ? m.cat : ''; $$('#mk button').forEach(x => x.classList.toggle('on', x === b)); $('#mcat').innerHTML = catOpts(); $('#mwhol').textContent = m.k === 'income' ? 'Received by' : 'Spent by' });
+  if (ro) $$('#mform input,#mform select,#mk button').forEach(x => x.disabled = true);
+  const close = () => { $('#peek').classList.remove('on'); $('#scrim').classList.remove('on') };
+  $('#px').onclick = close; $('#scrim').onclick = close; const c = $('#mcancel'); if (c) c.onclick = close;
+  $('#mform').onsubmit = async ev => {
+    ev.preventDefault(); if (ro) return;
+    const amt = Number(String($('#mamt').value).replace(/[₹,\s]/g, ''));
+    if (!(amt > 0)) { toast('Enter an amount above zero'); return $('#mamt').focus() }
+    const body = { k: m.k, amt: Math.round(amt * 100) / 100, d: $('#md').value, cat: $('#mcat').value, desc: $('#mdesc').value.trim(), who: $('#mwho').value, m: $('#mm').value, pj: $('#mpj').value, rc: m.rc || '' };
+    if (!body.d) return toast('Pick a date'); if (!body.cat) return toast('Pick a category');
+    $('#msave').disabled = true;
+    try {
+      const saved = await api(isNew ? 'POST' : 'PUT', isNew ? 'money' : 'money/' + e.id, body);
+      if (isNew) S.money.unshift(saved); else S.money[S.money.findIndex(x => x.id === e.id)] = saved;
+      S.money.sort((a, b) => b.d.localeCompare(a.d) || String(b.at).localeCompare(String(a.at)));
+      if (isNew && ui.mm && monthKey(saved.d) !== ui.mm) ui.mm = monthKey(saved.d);
+      toast(isNew ? (saved.k === 'income' ? 'Money in recorded' : 'Expense recorded') : 'Entry updated'); close(); if (location.hash === '#money') go();
+    } catch (er) { fail(er); $('#msave').disabled = false }
+  };
+  const del = $('#mdel'); if (del) del.onclick = async () => { if (!confirm(`Delete this ${e.k === 'income' ? 'money in' : 'expense'} of ${rs(e.amt)}? This can't be undone.`)) return; try { await api('DELETE', 'money/' + e.id); S.money = S.money.filter(x => x.id !== e.id); toast('Entry deleted'); close(); if (location.hash === '#money') go() } catch (er) { fail(er) } };
+  $('#peek').classList.add('on'); $('#scrim').classList.add('on'); (isNew ? $('#mamt') : $('#px')).focus();
 }
 
 /* ---------- Team ---------- */

@@ -392,6 +392,140 @@ export async function deleteDoc(me: Member, id: string) {
   await logActivity(me.id, 'deleted', 'doc', id, { title: r.title });
 }
 
+/* ---------------- uploaded files ---------------- */
+
+/** Vercel accepts request bodies up to 4.5 MB, so files are capped at 4 MB. */
+export const MAX_FILE = 4 * 1024 * 1024;
+
+type Upload = { name: string; mime: string; bytes: Buffer };
+
+/** Works out what an upload really is from its name and first bytes, not the browser's claim. */
+export function sniff(name: string, bytes: Buffer): { kind: 'pdf' | 'md' | 'txt' | 'png' | 'jpg' | 'webp'; mime: string } | null {
+  const ext = name.toLowerCase().split('.').pop() ?? '';
+  const head = bytes.subarray(0, 12);
+  if (head.subarray(0, 5).toString('latin1') === '%PDF-') return { kind: 'pdf', mime: 'application/pdf' };
+  if (head[0] === 0x89 && head.subarray(1, 4).toString('latin1') === 'PNG') return { kind: 'png', mime: 'image/png' };
+  if (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return { kind: 'jpg', mime: 'image/jpeg' };
+  if (head.subarray(0, 4).toString('latin1') === 'RIFF' && head.subarray(8, 12).toString('latin1') === 'WEBP') return { kind: 'webp', mime: 'image/webp' };
+  const isText = !bytes.subarray(0, 8000).includes(0);
+  if (isText && ['md', 'markdown'].includes(ext)) return { kind: 'md', mime: 'text/markdown' };
+  if (isText && ext === 'txt') return { kind: 'txt', mime: 'text/plain' };
+  return null;
+}
+
+async function saveFile(me: Member, f: Upload) {
+  if (!f.bytes.length) throw new HttpError(400, 'That file is empty.');
+  if (f.bytes.length > MAX_FILE) throw new HttpError(413, 'Files can be up to 4 MB.');
+  const name = f.name.replace(/[\\/\r\n]/g, '_').slice(0, 200) || 'file';
+  const [r] = await sql`insert into public.files (name, mime, size, data, created_by)
+    values (${name}, ${f.mime}, ${f.bytes.length}, decode(${f.bytes.toString('hex')}, 'hex'), ${me.id}) returning id`;
+  return r.id as string;
+}
+
+export async function getFile(id: string) {
+  if (!z.string().uuid().safeParse(id).success) return null;
+  const [r] = await sql`select name, mime, encode(data, 'base64') as b64 from public.files where id = ${id}`;
+  return r ? { name: r.name as string, mime: r.mime as string, data: Buffer.from(r.b64, 'base64') } : null;
+}
+
+const titleFrom = (name: string) => name.replace(/\.(md|markdown|txt|pdf)$/i, '').replace(/[_-]+/g, ' ').trim().replace(/^./, (c) => c.toUpperCase()).slice(0, 160) || 'Untitled';
+
+/** A doc made from an uploaded PDF, Markdown or text file. Markdown and text become editable text; a PDF is kept as the file. */
+export async function createDocFromUpload(me: Member, f: Upload, category: string) {
+  const t = sniff(f.name, f.bytes);
+  if (!t || !['pdf', 'md', 'txt'].includes(t.kind)) throw new HttpError(415, 'Docs take PDF, Markdown (.md) or text (.txt) files.');
+  const title = titleFrom(f.name), cat = category.trim().slice(0, 40) || null;
+  let r;
+  if (t.kind === 'pdf') {
+    const fileId = await saveFile(me, { ...f, mime: t.mime });
+    [r] = await sql`insert into public.docs (title, category, body, format, file_id, file_name, file_size, author_id, updated_by)
+      values (${title}, ${cat}, '', 'pdf', ${fileId}, ${f.name.slice(0, 200)}, ${f.bytes.length}, ${me.id}, ${me.id}) returning id`;
+  } else {
+    if (f.bytes.length > MAX_FILE) throw new HttpError(413, 'Files can be up to 4 MB.');
+    const body = f.bytes.toString('utf8').replace(/^﻿/, '').replace(/\r\n?/g, '\n').slice(0, 200000);
+    [r] = await sql`insert into public.docs (title, category, body, format, file_name, file_size, author_id, updated_by)
+      values (${title}, ${cat}, ${body}, ${t.kind}, ${f.name.slice(0, 200)}, ${f.bytes.length}, ${me.id}, ${me.id}) returning id`;
+  }
+  await logActivity(me.id, 'uploaded', 'doc', r.id, { title });
+  const [d] = await sql`select id, title, category, body, format, file_id, file_name, file_size, updated_at, author_id from public.docs where id = ${r.id}`;
+  return d;
+}
+
+/** A receipt for a money entry: a photo or a PDF. */
+export async function saveReceipt(me: Member, f: Upload) {
+  const t = sniff(f.name, f.bytes);
+  if (!t || !['pdf', 'png', 'jpg', 'webp'].includes(t.kind)) throw new HttpError(415, 'Receipts can be a photo (JPG, PNG, WebP) or a PDF.');
+  return { id: await saveFile(me, { ...f, mime: t.mime }), name: f.name.slice(0, 200) };
+}
+
+/* ---------------- money ---------------- */
+
+export const MONEY_CATEGORIES = {
+  expense: ['Software and tools', 'Hosting and domains', 'Marketing and ads', 'Freelancers', 'Salaries', 'Travel', 'Food', 'Office and supplies', 'Equipment', 'Fees and taxes', 'Other'],
+  income: ['Client payment', 'Advance', 'Retainer', 'Refund', 'Investment', 'Other'],
+};
+
+const MoneyInput = z.object({
+  k: z.enum(['expense', 'income']),
+  amt: z.coerce.number().positive('Enter an amount above zero').max(1e10),
+  d: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD'),
+  cat: z.string().trim().min(1, 'Pick a category').max(60),
+  desc: z.string().trim().max(500),
+  who: uuidOrEmpty,
+  m: z.string().trim().max(40),
+  pj: uuidOrEmpty,
+  rc: uuidOrEmpty,
+});
+
+/** A Postgres date comes back as local midnight, so read it with local getters, not toISOString. */
+const ymd = (d: unknown) => (d instanceof Date ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : String(d ?? '').slice(0, 10));
+
+const moneyOut = (r: Record<string, any>) => ({
+  id: r.id, k: r.kind, amt: Number(r.amount), d: ymd(r.day), cat: r.category, desc: r.description, who: r.person_id || '', m: r.method,
+  pj: r.project_id || '', rc: r.receipt_id || '', rn: r.receipt_name || '', by: r.created_by || '', at: r.created_at,
+});
+
+export async function listMoney() {
+  const rows = await sql`select e.*, f.name as receipt_name from public.money_entries e left join public.files f on f.id = e.receipt_id
+    order by e.day desc, e.created_at desc limit 5000`;
+  return rows.map(moneyOut);
+}
+
+const nullIfEmpty = (s?: string) => s || null;
+
+export async function createMoney(me: Member, raw: unknown) {
+  const v = MoneyInput.parse(raw);
+  const [r] = await sql`insert into public.money_entries (kind, amount, day, category, description, person_id, method, project_id, receipt_id, created_by, updated_by)
+    values (${v.k}, ${v.amt}, ${v.d}, ${v.cat}, ${v.desc}, ${nullIfEmpty(v.who)}, ${v.m}, ${nullIfEmpty(v.pj)}, ${nullIfEmpty(v.rc)}, ${me.id}, ${me.id}) returning id`;
+  await logActivity(me.id, 'added', v.k, r.id, { title: `₹${v.amt.toLocaleString('en-IN')} ${v.cat}${v.desc ? ': ' + v.desc : ''}`.slice(0, 160) });
+  const [row] = await sql`select e.*, f.name as receipt_name from public.money_entries e left join public.files f on f.id = e.receipt_id where e.id = ${r.id}`;
+  return moneyOut(row);
+}
+
+/** Whoever added an entry can change it; admins can change any. */
+async function ownMoney(me: Member, id: string) {
+  if (!z.string().uuid().safeParse(id).success) throw new HttpError(404, 'Entry not found.');
+  const [e] = await sql`select created_by from public.money_entries where id = ${id}`;
+  if (!e) throw new HttpError(404, 'Entry not found.');
+  if (e.created_by !== me.id && !canAct(me, 'admin')) throw new HttpError(403, 'Only the person who added this entry, or an admin, can change it.');
+}
+
+export async function updateMoney(me: Member, id: string, raw: unknown) {
+  await ownMoney(me, id);
+  const v = MoneyInput.parse(raw);
+  await sql`update public.money_entries set kind = ${v.k}, amount = ${v.amt}, day = ${v.d}, category = ${v.cat}, description = ${v.desc},
+    person_id = ${nullIfEmpty(v.who)}, method = ${v.m}, project_id = ${nullIfEmpty(v.pj)}, receipt_id = ${nullIfEmpty(v.rc)}, updated_by = ${me.id} where id = ${id}`;
+  await logActivity(me.id, 'updated', v.k, id, { title: `₹${v.amt.toLocaleString('en-IN')} ${v.cat}`.slice(0, 160) });
+  const [row] = await sql`select e.*, f.name as receipt_name from public.money_entries e left join public.files f on f.id = e.receipt_id where e.id = ${id}`;
+  return moneyOut(row);
+}
+
+export async function deleteMoney(me: Member, id: string) {
+  await ownMoney(me, id);
+  const [r] = await sql`delete from public.money_entries where id = ${id} returning kind, amount, category`;
+  await logActivity(me.id, 'deleted', r.kind, id, { title: `₹${Number(r.amount).toLocaleString('en-IN')} ${r.category}` });
+}
+
 /* ---------------- analytics ---------------- */
 
 export async function analyticsSummary(days: number) {
@@ -458,7 +592,7 @@ export async function recordEvent(raw: unknown, country: string | null) {
 /* ---------------- everything the workspace needs on load ---------------- */
 
 export async function loadState(me: Member) {
-  const [team, projects, tasks, site, settings, leads, checkins, inbox, activity, pages, docs] = await Promise.all([
+  const [team, projects, tasks, site, settings, leads, checkins, inbox, activity, pages, docs, money] = await Promise.all([
     listTeam(),
     sql`select id, name, color, status, target_date from public.projects where status <> 'archived' order by created_at`,
     listTasks(),
@@ -469,7 +603,8 @@ export async function loadState(me: Member) {
     sql`select id, kind, title, link, read_at, created_at from public.notifications where member_id = ${me.id} order by created_at desc limit 40`,
     sql`select a.action, a.entity, a.entity_id, a.detail, a.by_claude, a.created_at, a.actor_id from public.activity_log a order by a.created_at desc limit 15`,
     listPages(),
-    sql`select d.id, d.title, d.category, d.body, d.updated_at, d.author_id from public.docs d order by d.updated_at desc`,
+    sql`select d.id, d.title, d.category, d.body, d.format, d.file_id, d.file_name, d.file_size, d.updated_at, d.author_id from public.docs d order by d.updated_at desc`,
+    listMoney(),
   ]);
-  return { me, team, projects, tasks, site, settings, leads, checkins, inbox, activity, pages, docs, today: new Date().toISOString().slice(0, 10) };
+  return { me, team, projects, tasks, site, settings, leads, checkins, inbox, activity, pages, docs, money, moneyCategories: MONEY_CATEGORIES, today: new Date().toISOString().slice(0, 10) };
 }
