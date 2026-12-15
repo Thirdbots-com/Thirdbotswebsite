@@ -41,11 +41,11 @@ No secrets are in this file. They live in `admin-app/.env.local` (local only) an
 | Who | Role | Status |
 |---|---|---|
 | support@thirdbots.com | Admin | Signed in |
-| aatisharote07@gmail.com | Admin | Signed in |
-| viraj.gawari28@gmail.com | Admin | Signed in (Google) |
-| sohamsgujar03@gmail.com | Admin | Invited, not signed in yet |
+| Aatish (personal Gmail) | Admin | Signed in |
+| Viraj (personal Gmail) | Admin | Signed in (Google) |
+| Soham (personal Gmail) | Admin | Invited, not signed in yet |
 
-All four are Admins. Consider moving people who only need tasks, docs and leads to Member.
+All four are Admins. Exact addresses are in the workspace's Team page. Consider moving people who only need tasks, docs and leads to Member.
 
 ## Recent changes (all on `main` and deployed)
 
