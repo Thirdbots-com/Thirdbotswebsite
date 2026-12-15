@@ -317,7 +317,7 @@ details[open] p{animation:fadeup .5s cubic-bezier(.16,.84,.2,1) both}
 #wl .ok{display:none;text-align:center;padding:10px 0}
 #wl .ok .tick{width:54px;height:54px;margin:0 auto 18px;border-radius:50%;background:#3f9b6e;display:grid;place-items:center;animation:pop .6s cubic-bezier(.16,.84,.2,1) both}
 #wl .ok .tick svg{width:26px;height:26px}
-#wl.done .ok{display:block}#wl.done .fields{display:none}
+#wl.sent-ok .ok{display:block}#wl.sent-ok .fields{display:none}
 #wl form{position:relative}
 /* ---------- intro: three dots dance, join into the mark, fly to the corner ---------- */
 #intro{display:none;position:fixed;inset:0;z-index:100;cursor:pointer;--w:min(56vw,380px)}
@@ -649,6 +649,7 @@ form.addEventListener('submit',async e=>{
  $('#dp').textContent=sent?`A person from Thirdbots will reply to ${m}. Here is a copy for your records.`:'Send it with Gmail, or copy it.';
  $('#mailto').hidden=sent;
  form.classList.add('sent');
+ if(sent&&window.tbDone){window.tbDone('Message sent. Thank you, '+n.split(' ')[0]+'.','We have your enquiry. A person from Thirdbots will reply to '+m+' soon.');return}
  $('#dh').focus({preventScroll:true});
 });
 $('#copy').addEventListener('click',async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText($('#sum').textContent);b.textContent='Copied'}catch(_){const r=document.createRange();r.selectNodeContents($('#sum'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);b.textContent='Selected, press copy'}setTimeout(()=>b.textContent='Copy brief',2200)});
@@ -657,8 +658,9 @@ $('#yr').textContent=new Date().getFullYear();
 
 /* waitlist */
 const wl=$('#wl'),wlf=$('#wlf');let wlFor='';
-const wlOpen=p=>{wlFor=p;$('#wl-h').textContent='Join the '+p+' waitlist';$('#wl-s').textContent=p==='ZeroLeak'?'Be among the first businesses to get a ZeroLeak agent. We\'ll email you as soon as it opens.':'Be among the first to build a website with ThirdSite. We\'ll email you as soon as it opens.';wl.classList.remove('done');$('#wlerr').textContent='';wl.showModal();setTimeout(()=>$('#wln').focus(),60)};
+const wlOpen=p=>{wlFor=p;$('#wl-h').textContent='Join the '+p+' waitlist';$('#wl-s').textContent=p==='ZeroLeak'?'Be among the first businesses to get a ZeroLeak agent. We\'ll email you as soon as it opens.':'Be among the first to build a website with ThirdSite. We\'ll email you as soon as it opens.';wl.classList.remove('sent-ok');$('#wlerr').textContent='';wl.showModal();setTimeout(()=>$('#wln').focus(),60)};
 document.addEventListener('click',e=>{const a=e.target.closest('[data-wait]');if(!a||!wl.showModal)return;e.preventDefault();wlOpen(a.dataset.wait)},true);
+window.tbDone=(h,p)=>{if(!wl.showModal)return false;$('#wl-dh').textContent=h;$('#wl-dp').textContent=p;wl.classList.add('sent-ok');if(!wl.open)wl.showModal();setTimeout(()=>$('#wl-close').focus(),60);return true};
 const wlClose=()=>wl.close();$('#wl .x').onclick=wlClose;$('#wl-close').onclick=wlClose;
 wl.addEventListener('click',e=>{if(e.target===wl)wlClose()});
 wlf.addEventListener('submit',async e=>{e.preventDefault();
@@ -669,8 +671,8 @@ wlf.addEventListener('submit',async e=>{e.preventDefault();
  let ok=false;try{ok=!!(window.thirdbots&&await window.thirdbots.sendLead({name:n,email:m,service:wlFor+' waitlist',timing:'Waitlist',message:'Joined the '+wlFor+' waitlist from the website.',website:$('#wlw').value}))}catch(_){}
  b.disabled=false;b.textContent='Join the waitlist';
  if(!ok){const to=window.THIRDBOTS_EMAIL||'support@thirdbots.com';err.innerHTML='Something went wrong. <a href="mailto:'+to+'?subject='+encodeURIComponent(wlFor+' waitlist')+'&body='+encodeURIComponent('Please add me to the '+wlFor+' waitlist.\n\nName: '+n+'\nEmail: '+m)+'" style="color:inherit">Email us instead</a>.';return}
- $('#wl-dh').textContent='You\'re on the list, '+n.split(' ')[0]+'.';$('#wl-dp').textContent='We\'ll email '+m+' as soon as '+wlFor+' opens.';
- wl.classList.add('done');wlf.reset();$('#wl-dh').focus()});
+ $('#wl-dh').textContent='You\'re on the '+wlFor+' waitlist, '+n.split(' ')[0]+'.';$('#wl-dp').textContent='Your spot is saved. We\'ll email '+m+' as soon as '+wlFor+' opens.';
+ wl.classList.add('sent-ok');wlf.reset();$('#wl-dh').focus()});
 
 
 /* motion: headline words, scroll reveals and the service pictures */
