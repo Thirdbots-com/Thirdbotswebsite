@@ -466,9 +466,9 @@ body.in-doc main>section{display:none}body.in-doc main>.view.on{display:block}
       </div>
       <div class="done">
         <h3 id="dh" tabindex="-1">Your brief is ready.</h3>
-        <p id="dp">Send it from your own email app, or copy it.</p>
+        <p id="dp">Send it with Gmail, or copy it.</p>
         <pre id="sum"></pre>
-        <div class="row"><a class="btn b-light" id="mailto" href="mailto:support@thirdbots.com">Open in email</a><button class="btn b-dghost" type="button" id="copy">Copy brief</button><button class="btn b-dghost" type="button" id="edit">Edit</button></div>
+        <div class="row"><a class="btn b-light" id="mailto" href="mailto:support@thirdbots.com">Send with Gmail</a><button class="btn b-dghost" type="button" id="copy">Copy brief</button><button class="btn b-dghost" type="button" id="edit">Edit</button></div>
       </div>
     </form>
   </div>
@@ -563,8 +563,8 @@ body.in-doc main>section{display:none}body.in-doc main>.view.on{display:block}
 <p class="err" id="derr" role="alert"></p>
 <div><button class="btn b-ink" type="submit">Prepare my request</button></div>
 </div>
-<div class="done"><h3>Your request is ready.</h3><p>Send it from your email app so we can confirm it's really you.</p><pre id="dsum"></pre>
-<div class="row"><a class="btn b-ink" id="dmail" href="mailto:support@thirdbots.com">Open in email</a><button class="btn b-ghost2" type="button" id="dedit">Edit</button></div></div>
+<div class="done"><h3>Your request is ready.</h3><p>Send it with Gmail so we can confirm it's really you.</p><pre id="dsum"></pre>
+<div class="row"><a class="btn b-ink" id="dmail" href="mailto:support@thirdbots.com">Send with Gmail</a><button class="btn b-ghost2" type="button" id="dedit">Edit</button></div></div>
 </form>
 <h2 id="d-what-we-delete">What we delete</h2>
 <ul><li>Your enquiries, briefs and emails with us</li><li>Your contact details in our records</li><li>Project files and content you shared with us</li><li>Data a ZeroLeak agent processed or stored for your business, including connections to your tools</li></ul>
@@ -646,7 +646,7 @@ form.addEventListener('submit',async e=>{
  try{sent=!!(window.thirdbots&&await window.thirdbots.sendLead({name:n,email:m,service:svc,timing:when,message:t,website:$('#fw').value}))}catch(_){}
  btn.disabled=false;btn.removeAttribute('aria-busy');
  $('#dh').textContent=sent?`Thanks, ${n.split(' ')[0]}. Your brief is with us.`:'Your brief is ready.';
- $('#dp').textContent=sent?`A person from Thirdbots will reply to ${m}. Here is a copy for your records.`:'Send it from your own email app, or copy it.';
+ $('#dp').textContent=sent?`A person from Thirdbots will reply to ${m}. Here is a copy for your records.`:'Send it with Gmail, or copy it.';
  $('#mailto').hidden=sent;
  form.classList.add('sent');
  $('#dh').focus({preventScroll:true});

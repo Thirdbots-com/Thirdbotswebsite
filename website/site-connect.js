@@ -27,6 +27,22 @@
     },
   };
   window.thirdbots = api;
+
+  // Email links open a new Gmail message in the browser instead of the computer's mail app (Outlook).
+  const gmailUrl = (href) => {
+    const [to, q = ''] = href.replace(/^mailto:/i, '').split('?');
+    const p = new URLSearchParams(q), u = new URLSearchParams({ view: 'cm', fs: '1', to: decodeURIComponent(to) });
+    if (p.get('subject')) u.set('su', p.get('subject'));
+    if (p.get('body')) u.set('body', p.get('body'));
+    return 'https://mail.google.com/mail/?' + u.toString();
+  };
+  api.gmailUrl = gmailUrl;
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href^="mailto:"]');
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    window.open(gmailUrl(a.getAttribute('href')), '_blank', 'noopener');
+  });
   if (!WS) { reveal(); return; }
 
   // Visits and clicks for the workspace's Analytics screen.
