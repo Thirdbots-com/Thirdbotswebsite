@@ -6,6 +6,7 @@
 <!-- The admin panel this site reads its content from. Change it if the workspace moves. -->
 <meta name="thirdbots-workspace" content="https://team.thirdbots.com">
 <script>try{if(!localStorage.getItem('tb-site'))document.documentElement.classList.add('tb-wait')}catch(e){}setTimeout(function(){document.documentElement.classList.toggle('tb-wait',false)},1500)</script>
+<script>try{var q=location.search.indexOf('intro')>-1;if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/privacy|terms|data-deletion/.test(location.hash)&&(q||!sessionStorage.getItem('tb-intro')))document.documentElement.classList.add('tb-intro')}catch(e){}</script>
 <title>Thirdbots | AI agents for business</title>
 <meta name="description" content="Thirdbots builds AI agents for business: ZeroLeak agents that take repeat work off your team, and ThirdSite, agents that build your website for you.">
 <link rel="canonical" href="https://thirdbots.com/">
@@ -297,6 +298,17 @@ footer{background:var(--dk);color:var(--bg);padding:0 var(--pad) 30px}
 @keyframes type{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 details[open] p{animation:fadeup .5s cubic-bezier(.16,.84,.2,1) both}
 @keyframes fadeup{from{opacity:0;transform:translateY(-6px)}}
+
+/* ---------- intro: three dots dance, join into the mark, fly to the corner ---------- */
+#intro{display:none;position:fixed;inset:0;z-index:100;cursor:pointer;--w:min(56vw,380px)}
+.tb-intro #intro{display:block}
+.tb-intro body{overflow:hidden}
+#intro .ib{position:absolute;inset:0;background:var(--bg)}
+#intro svg{position:absolute;left:calc(50% - var(--w) / 2);top:calc(50% - var(--w) * .2);width:var(--w);height:auto;overflow:visible;color:var(--ink);transform-origin:0 0}
+#intro circle{transform-origin:0 0}
+#intro .skip{position:absolute;left:0;right:0;bottom:34px;text-align:center;font-size:13px;color:var(--mu2);letter-spacing:.02em;opacity:0;animation:fadein .6s 1.2s both}
+.tb-intro .nav .logo,.tb-intro .nav .btn,.tb-intro .nav .mbtn{opacity:0}
+.tb-intro .hero *,.tb-intro .hero{animation-play-state:paused!important}
 @media(prefers-reduced-motion:reduce){
 html{scroll-behavior:auto}
 .rv{opacity:1;transform:none}
@@ -332,6 +344,11 @@ body.in-doc main>section{display:none}body.in-doc main>.view.on{display:block}
 </style>
 </head>
 <body>
+<div id="intro" aria-hidden="true"><div class="ib"></div>
+<svg viewBox="0 0 3803 1527"><defs><filter id="tb-goo" filterUnits="userSpaceOnUse" x="-2500" y="-2500" width="8800" height="6500"><feGaussianBlur stdDeviation="140"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 26 -10"/></filter></defs>
+<g class="goo" filter="url(#tb-goo)" fill="currentColor"><circle r="463"/><circle r="463"/><circle r="463"/></g>
+<use class="mk" href="#tb-mark" x="-492" y="-499" width="4792" height="2560" opacity="0"/></svg>
+<div class="skip">Tap to skip</div></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="tb-mark" viewBox="0 0 4792 2560" fill="currentColor"><path d="M 3563.5 499.3 C 3594.1 499.3 3624.6 501.9 3655 505.9 C 3655.0 505.9 3679.2 509.5 3679.2 509.5 C 3701.3 513.0 3723.3 517.7 3744.9 523.5 C 3744.9 523.5 3770.1 530.6 3770.1 530.6 C 3827.3 547.8 3890.3 576.9 3941.4 608.1 C 3941.4 608.1 3959.3 619.4 3959.3 619.4 C 3986.2 637.1 4011.5 657.0 4036.2 677.7 C 4036.2 677.7 4055.0 693.9 4055.0 693.9 C 4070.3 707.6 4084.7 722.3 4098.4 737.5 C 4098.4 737.6 4113.2 754.7 4113.2 754.7 C 4113.2 754.7 4130.1 775.4 4130.1 775.4 C 4130.1 775.4 4145.4 795.1 4145.4 795.1 C 4177.3 837.6 4204.9 884.1 4226.4 932.6 C 4226.4 932.6 4234.8 952.5 4234.8 952.5 C 4234.8 952.5 4244.3 977.3 4244.3 977.4 C 4244.3 977.4 4253.4 1002.7 4253.4 1002.7 C 4253.4 1002.7 4260.8 1025.4 4260.8 1025.5 C 4260.8 1025.5 4266.8 1046 4266.8 1046.0 C 4266.8 1046.0 4272.5 1068.5 4272.5 1068.6 C 4272.5 1068.6 4277.6 1091.5 4277.6 1091.5 C 4277.6 1091.5 4281.8 1113.5 4281.8 1113.5 C 4281.8 1113.5 4285.6 1137.9 4285.6 1138 C 4295.4 1206.5 4297.3 1266.5 4291.0 1334.5 C 4291.0 1334.5 4288.5 1357.9 4288.5 1358 C 4284.9 1387.4 4279.7 1416.8 4272.3 1445.5 C 4272.3 1445.5 4264.8 1472.4 4264.8 1472.5 C 4264.8 1472.5 4257.8 1495.4 4257.8 1495.4 C 4248.2 1525.2 4237.7 1554.8 4224.0 1583 C 4205.9 1620.3 4186.1 1657.0 4162.5 1691.3 C 4162.5 1691.3 4148.9 1710.4 4148.9 1710.4 C 4148.9 1710.5 4134.7 1729.3 4134.7 1729.3 C 4134.7 1729.3 4118.9 1748.9 4118.9 1749 C 4118.9 1749 4103.9 1766.4 4103.9 1766.4 C 4103.9 1766.4 4089.8 1781.8 4089.8 1781.8 C 4089.8 1781.8 4070.7 1801.4 4070.7 1801.4 C 4070.7 1801.4 4050.3 1821.3 4050.3 1821.3 C 4027.5 1842.9 4002.8 1862.5 3977.5 1881.1 C 3977.5 1881.1 3958.0 1895.0 3958.0 1895.0 C 3934.3 1911.5 3909.7 1926.8 3883.9 1939.8 C 3883.9 1939.8 3863.4 1949.7 3863.4 1949.7 C 3863.4 1949.7 3838.0 1961.1 3838.0 1961.1 C 3838 1961.1 3809.5 1973.0 3809.5 1973.0 C 3790.4 1980.8 3770.8 1987.5 3751.0 1993.1 C 3751 1993.1 3724.0 2000.3 3724.0 2000.3 C 3724 2000.3 3701.4 2005.6 3701.4 2005.6 C 3701.4 2005.6 3678.5 2010.3 3678.5 2010.3 C 3633.1 2018.9 3583.6 2025.1 3537.5 2025.3 C 3518.9 2025.3 3500.4 2024.6 3482 2023.2 C 3481.9 2023.2 3458.0 2021.2 3458 2021.2 C 3427.1 2018.0 3396.6 2012.0 3366.5 2004.8 C 3366.5 2004.8 3346.5 1999.7 3346.5 1999.7 C 3346.5 1999.7 3321 1992.3 3320.9 1992.3 C 3320.9 1992.3 3294.5 1983.9 3294.5 1983.9 C 3294.4 1983.9 3270.5 1975.6 3270.5 1975.6 C 3270.5 1975.6 3244.5 1965.8 3244.5 1965.8 C 3225.9 1958.6 3207.6 1950.3 3190.0 1940.9 C 3190 1940.9 3167.6 1928.6 3167.5 1928.6 C 3119.5 1901.5 3073.3 1870.8 3032.6 1833.7 C 3032.6 1833.7 3015.9 1818.0 3015.9 1818.0 C 3015.9 1818.0 2998.6 1800.6 2998.6 1800.6 C 2998.6 1800.6 2979.6 1780.6 2979.6 1780.6 C 2964.3 1764.0 2950.0 1746.6 2936.4 1728.5 C 2936.4 1728.5 2922.1 1709.0 2922.0 1709.0 C 2908.9 1690.6 2896.6 1671.7 2885.4 1652.0 C 2885.4 1652.0 2874.6 1632.1 2874.6 1632.1 C 2874.6 1632.1 2861.8 1607 2861.8 1606.9 C 2853.0 1589.0 2844.8 1570.8 2835.9 1552.9 C 2835.9 1552.9 2827.8 1537.5 2827.8 1537.5 C 2809.5 1504.8 2781.3 1477.0 2742.5 1472.6 C 2679.4 1465.4 2645.5 1503.9 2613.3 1552.2 C 2594.5 1580.2 2575.9 1607.2 2554.0 1633 C 2554.0 1633 2539.6 1649.3 2539.6 1649.3 C 2525.8 1664.6 2510.9 1678.9 2495.4 1692.4 C 2495.4 1692.4 2478.0 1707.1 2478.0 1707.1 C 2445.3 1734.1 2409.8 1757.8 2372.0 1777.2 C 2372.0 1777.2 2349.6 1788.3 2349.6 1788.3 C 2330.8 1797.3 2311.3 1804.8 2291.6 1811.4 C 2291.6 1811.5 2271.5 1818.0 2271.4 1818.0 C 2239.9 1827.5 2207.3 1833.3 2174.5 1836.3 C 2174.5 1836.3 2154 1837.9 2154 1837.9 C 2132.5 1839.2 2110.9 1839.3 2089.5 1838.3 C 2089.4 1838.3 2069.0 1836.9 2069 1836.9 C 1918.5 1824.3 1773.7 1741.5 1680.5 1623.8 C 1680.5 1623.8 1664.7 1603.2 1664.7 1603.2 C 1655.9 1591.4 1648.6 1581.3 1640.8 1569.0 C 1628.6 1549.9 1618.4 1529.7 1606.5 1510.4 C 1576.7 1461.9 1530.2 1427.3 1470.9 1439.9 C 1406.9 1453.6 1377.3 1505.7 1341.8 1554.9 C 1325.4 1577.7 1307.1 1598.4 1287.4 1618.4 C 1287.4 1618.4 1272.5 1633.0 1272.5 1633.0 C 1243.0 1661.1 1215.4 1681.1 1179 1701.0 C 1179 1701.0 1160.0 1711.0 1160.0 1711.0 C 1147.7 1717.1 1136.7 1722.1 1124.0 1727.3 C 1062.6 1752.4 985.0 1763.1 919.0 1757.8 C 845.7 1751.9 764.0 1723.7 702.6 1683.5 C 614.0 1625.6 550.2 1543.6 516.1 1443.4 C 489.1 1364.1 485.8 1276.2 503.9 1194.4 C 521.5 1114.4 564.0 1037.3 620.5 978.1 C 620.5 978.1 636.2 962.2 636.2 962.2 C 636.2 962.2 655.4 943.8 655.4 943.8 C 703.8 898.9 758.2 866.2 820.5 844.1 C 993.4 782.8 1185.0 828.5 1306.1 965.8 C 1306.2 965.8 1321.3 983.6 1321.3 983.6 C 1321.3 983.6 1335.8 1001.5 1335.8 1001.6 C 1335.8 1001.6 1364.4 1039.3 1364.4 1039.3 C 1377.1 1055.6 1390.7 1071.1 1406.9 1084.1 C 1439.3 1110.0 1484.1 1123.7 1524.9 1111.6 C 1563.0 1100.4 1591.0 1071.3 1612.6 1039.3 C 1627.0 1018.1 1639.4 995.4 1653.4 974.0 C 1676.3 939.0 1704.3 907.7 1734.4 878.7 C 1734.4 878.7 1753.9 860.4 1753.9 860.4 C 1753.9 860.4 1772.6 843.6 1772.7 843.6 C 1772.7 843.6 1788.3 830.6 1788.3 830.6 C 1855.2 777.1 1928.7 741.7 2010.4 722.7 C 2010.4 722.7 2039.9 716.2 2040 716.2 C 2094.8 704.8 2142.2 703.2 2198.5 709.8 C 2198.5 709.8 2220 712.7 2220.0 712.7 C 2239.8 715.8 2259.5 719.9 2279 725.2 C 2279.0 725.2 2300.1 731.4 2300.1 731.4 C 2371.9 753.5 2436.8 791.0 2493.3 840.4 C 2537.0 878.6 2570.2 914.6 2600.2 964.4 C 2600.2 964.4 2621.5 1000.3 2621.5 1000.3 C 2631.5 1016.7 2642.3 1032.4 2656.2 1045.7 C 2685.5 1073.7 2720.3 1086.6 2759.7 1072.4 C 2801.7 1057.2 2827.5 1021.3 2845.9 982.4 C 2854.7 963.8 2862.8 944.9 2871.8 926.4 C 2871.8 926.4 2883.2 904.0 2883.2 904.0 C 2883.2 904.0 2894.4 883.6 2894.4 883.6 C 2894.4 883.6 2906.8 862.4 2906.8 862.4 C 2906.8 862.4 2918.0 844.5 2918.0 844.5 C 2918.0 844.5 2931.4 824.7 2931.4 824.7 C 2931.4 824.7 2945.3 805.3 2945.3 805.3 C 2969.5 772.9 2996.8 743.0 3025.7 714.7 C 3025.7 714.6 3041.4 699.7 3041.4 699.7 C 3041.4 699.7 3058.3 684.6 3058.3 684.6 C 3058.3 684.6 3073.8 671.7 3073.8 671.7 C 3073.8 671.7 3094.0 656.1 3094.0 656.1 C 3094.0 656.1 3113.9 641.4 3113.9 641.4 C 3113.9 641.4 3134.3 627.4 3134.3 627.4 C 3134.3 627.4 3153.9 614.7 3153.9 614.7 C 3153.9 614.7 3174.1 602.5 3174.1 602.5 C 3174.1 602.5 3196.0 590.2 3196.0 590.2 C 3257.9 556.5 3325.2 533.6 3394 518.0 C 3394.0 518.0 3419.4 512.6 3419.4 512.6 C 3463.1 504 3517.9 499.4 3563.5 499.3 z"/></symbol></defs></svg>
 <header class="nav" id="nav"><div class="nin">
   <a class="brand" href="#top" aria-label="Thirdbots home"><span class="logo"><svg viewBox="0 0 3803 1527" aria-hidden="true"><use href="#tb-mark" x="-492" y="-499" width="4792" height="2560"/></svg><span>Thirdbots</span></span></a>
@@ -630,6 +647,54 @@ function route(){
 }
 addEventListener('hashchange',route);route();
 }
+</script>
+<script>
+(()=>{const H=document.documentElement;if(!H.classList.contains('tb-intro'))return;
+try{sessionStorage.setItem('tb-intro','1')}catch(e){}
+const box=document.getElementById('intro'),svg=box.querySelector('svg'),goo=svg.querySelector('.goo'),mk=svg.querySelector('.mk'),dots=[...svg.querySelectorAll('circle')];
+const navMark=document.querySelector('.nav .logo svg'),navLogo=document.querySelector('.nav .logo'),navRest=[...document.querySelectorAll('.nav .btn,.nav .mbtn')];
+// [x, y, scale] for each dot at each moment; the last row is the exact logo
+const T=[
+ [0,   [1900,763,0],   [1900,763,0],   [1900,763,0]],
+ [.1,  [1050,250,.62], [1900,1300,.62],[2750,250,.62]],
+ [.24, [1900,1300,.7], [2750,250,.7],  [1050,250,.7]],
+ [.38, [2750,250,.78], [1050,250,.78], [1900,1300,.78]],
+ [.5,  [1880,763,.98], [1920,763,.98], [1900,763,.98]],
+ [.6,  [-450,763,.55], [1900,763,.6],  [4250,763,.55]],
+ [.7,  [320,180,.8],   [1650,1350,.95],[3120,180,1.3]],
+ [.8,  [520,980,1.02], [1640,560,1.24],[3040,900,1.62]],
+ [.9,  [470,763,1.05], [1656,763,1.27],[3086,763,1.63]],
+ [1,   [483,763,1],    [1649,763,1.21],[3079,763,1.58]]];
+const tf=p=>'translate('+p[0]+'px,'+p[1]+'px) scale('+p[2]+')';
+const ease='cubic-bezier(.65,0,.35,1)';
+const anims=dots.map((d,i)=>d.animate(T.map(r=>({offset:r[0],transform:tf(r[i+1]),easing:ease})),{duration:2500,fill:'forwards'}));
+const spin=goo.animate([{transform:'rotate(0deg)'},{transform:'rotate(0deg)',offset:.04},{transform:'rotate(-14deg)',offset:.45},{transform:'rotate(0deg)',offset:.86},{transform:'rotate(0deg)'}],{duration:2500,fill:'forwards',easing:ease});
+goo.style.transformOrigin='1900px 763px';
+let done=false;
+const finish=()=>{if(done)return;done=true;
+ anims.forEach(a=>a.finish());spin.finish();
+ // swap the liquid dots for the exact logo
+ mk.animate([{opacity:0},{opacity:1}],{duration:220,fill:'forwards'});
+ goo.animate([{opacity:1},{opacity:0}],{duration:220,fill:'forwards'});
+ setTimeout(fly,260)};
+const fly=()=>{
+ const a=svg.getBoundingClientRect(),b=navMark.getBoundingClientRect();
+ const k=b.width/a.width,dx=b.left-a.left,dy=b.top-a.top;
+ box.style.display='block';H.classList.remove('tb-intro'); // page starts its own entrance underneath
+ navLogo.style.opacity=0;navRest.forEach(e=>e.style.opacity=0);
+ const f=svg.animate([{transform:'none'},{transform:'translate('+dx*.55+'px,'+(dy*.55-40)+'px) scale('+(1+(k-1)*.6)+') rotate(-8deg)',offset:.55},{transform:'translate('+dx+'px,'+dy+'px) scale('+k+')'}],{duration:950,easing:'cubic-bezier(.7,0,.25,1)',fill:'forwards'});
+ box.querySelector('.ib').animate([{opacity:1},{opacity:1,offset:.25},{opacity:0}],{duration:950,fill:'forwards',easing:'ease-out'});
+ box.querySelector('.skip').style.display='none';
+ f.onfinish=()=>{
+  navLogo.style.opacity='';navMark.style.opacity=1;
+  const word=navLogo.querySelector('span');
+  if(word)word.animate([{opacity:0,transform:'translateX(-14px)',filter:'blur(4px)'},{opacity:1,transform:'none',filter:'blur(0)'}],{duration:600,easing:'cubic-bezier(.16,.84,.2,1)'});
+  navRest.forEach((e,i)=>{e.style.opacity='';e.animate([{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'none'}],{duration:500,delay:120+i*80,easing:'ease-out',fill:'backwards'})});
+  box.remove()}};
+anims[0].onfinish=finish;
+box.addEventListener('click',finish);addEventListener('keydown',finish,{once:true});
+setTimeout(()=>{if(!done)finish()},4500);
+})();
 </script>
 <script src="site-connect.js"></script>
 </body>
