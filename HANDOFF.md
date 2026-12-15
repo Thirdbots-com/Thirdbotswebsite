@@ -63,7 +63,7 @@ The Vercel account is on the Hobby plan, so it only builds commits whose author 
 
 ## Open items
 
-1. **Sign-in codes go to Spam.** They come from Neon's shared sender `auth@mail.myneon.app`. Fix: in the Neon console → Auth → Email, use your own SMTP (for example support@thirdbots.com through Hostinger). Enter that mailbox password there yourself.
+1. **Sign-in emails (done 15 Dec 2026).** Neon Auth now sends codes from `support@thirdbots.com` through Hostinger SMTP (smtp.hostinger.com, port 465). If the mailbox password changes, update it in the Neon console → Settings → Better Auth → Email provider.
 2. **Own Google login client.** The Google screen says "continue to Neon Auth". Create a Google OAuth client in Google Cloud and add it in Neon Auth to show Thirdbots instead.
 3. **Security tidy-ups.**
    - Turn on two-factor sign-in for the Vercel account.
