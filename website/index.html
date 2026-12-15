@@ -16,8 +16,12 @@
 <meta property="og:url" content="https://thirdbots.com/">
 <meta property="og:title" content="Thirdbots | AI agents for business">
 <meta property="og:description" content="Thirdbots builds AI agents for business: ZeroLeak agents that take repeat work off your team, and ThirdSite, agents that build your website for you.">
-<meta property="og:image" content="https://thirdbots.com/icon-512.png">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://thirdbots.com/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Thirdbots: AI agents and automation, built for business.">
+<meta name="twitter:image" content="https://thirdbots.com/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Thirdbots","alternateName":"thirdbots.com","url":"https://thirdbots.com/"}</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Thirdbots","url":"https://thirdbots.com/","logo":"https://thirdbots.com/icon-512.png","email":"support@thirdbots.com","sameAs":["https://www.instagram.com/thirdbots/"]}</script>
 <meta name="claude:search" content="Thirdbots website in a calm editorial style: warm ivory background, near-black ink, serif headlines, the Thirdbots three-circle mark and one dark pill button. Two AI agent services, both coming soon: ZeroLeak agents for business work and ThirdSite website agents. Sections: service cards, three working principles, FAQ, and a dark contact form. Footer links to privacy policy, terms of service and data deletion pages.">
@@ -299,6 +303,22 @@ footer{background:var(--dk);color:var(--bg);padding:0 var(--pad) 30px}
 details[open] p{animation:fadeup .5s cubic-bezier(.16,.84,.2,1) both}
 @keyframes fadeup{from{opacity:0;transform:translateY(-6px)}}
 
+
+/* ---------- waitlist ---------- */
+#wl{border:0;padding:0;background:none;width:min(460px,calc(100vw - 32px));max-width:none;color:var(--bg);overflow:visible}
+#wl::backdrop{background:rgba(246,244,239,.55);backdrop-filter:blur(6px)}
+#wl[open]{animation:wlin .5s cubic-bezier(.16,.84,.2,1) both}
+@keyframes wlin{from{opacity:0;transform:translateY(18px) scale(.98)}}
+#wl form{box-shadow:0 40px 90px -30px rgba(20,20,10,.55)}
+#wl h3{font-size:clamp(30px,4vw,38px);color:var(--bg)}
+#wl .sub{margin:-8px 0 0;color:var(--dmu);font-size:15px;line-height:1.5}
+#wl .x{position:absolute;top:14px;right:14px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(246,244,239,.08);color:var(--bg);font-size:20px;line-height:1;cursor:pointer}
+#wl .x:hover{background:rgba(246,244,239,.16)}
+#wl .ok{display:none;text-align:center;padding:10px 0}
+#wl .ok .tick{width:54px;height:54px;margin:0 auto 18px;border-radius:50%;background:#3f9b6e;display:grid;place-items:center;animation:pop .6s cubic-bezier(.16,.84,.2,1) both}
+#wl .ok .tick svg{width:26px;height:26px}
+#wl.done .ok{display:block}#wl.done .fields{display:none}
+#wl form{position:relative}
 /* ---------- intro: three dots dance, join into the mark, fly to the corner ---------- */
 #intro{display:none;position:fixed;inset:0;z-index:100;cursor:pointer;--w:min(56vw,380px)}
 .tb-intro #intro{display:block}
@@ -385,7 +405,7 @@ body.in-doc main>section{display:none}body.in-doc main>.view.on{display:block}
           <div class="tt"><h3>ZeroLeak</h3><span class="tag dk">Launching soon</span></div>
           <p class="lede">Our AI agent service. Agents that learn how your business works and handle the repeat work for you.</p>
           <ul><li>Built around your workflows</li><li>Connected to the tools you already use</li><li>Tested on real cases before launch</li><li>Watched and improved after</li></ul>
-          <div class="bt"><a class="btn b-ink" href="#contact" data-svc="ZeroLeak">Get early access <svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h10M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
+          <div class="bt"><a class="btn b-ink" href="#contact" data-svc="ZeroLeak" data-wait="ZeroLeak">Join the waitlist <svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h10M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
         </div>
       </article>
       <article class="sv">
@@ -394,7 +414,7 @@ body.in-doc main>section{display:none}body.in-doc main>.view.on{display:block}
           <div class="tt"><h3>ThirdSite</h3><span class="tag dk">Coming soon</span></div>
           <p class="lede">Website agents that build your site for you. Describe your business, and the agents design, write and publish a complete website.</p>
           <ul><li>Describe it in plain words, no code</li><li>Design, pages and copy made by agents</li><li>Change anything just by asking</li><li>Fast, mobile-ready and yours to keep</li></ul>
-          <div class="bt"><a class="btn b-ink" href="#contact" data-svc="ThirdSite">Join the waitlist <svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h10M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
+          <div class="bt"><a class="btn b-ink" href="#contact" data-svc="ThirdSite" data-wait="ThirdSite">Join the waitlist <svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h10M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
         </div>
       </article>
     </div>
@@ -559,6 +579,25 @@ body.in-doc main>section{display:none}body.in-doc main>.view.on{display:block}
 </article></section>
 </main>
 
+<dialog id="wl" aria-labelledby="wl-h">
+  <form id="wlf" novalidate>
+    <button class="x" type="button" aria-label="Close">&times;</button>
+    <input class="hp" type="text" name="website" id="wlw" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <div class="fields">
+      <h3 id="wl-h">Join the waitlist</h3>
+      <p class="sub" id="wl-s">Be among the first to try it. We'll email you as soon as it opens.</p>
+      <div class="f"><label for="wln">Your name</label><input id="wln" type="text" autocomplete="name" placeholder="Alex Moreno"></div>
+      <div class="f"><label for="wle">Email</label><input id="wle" type="email" autocomplete="email" placeholder="alex@company.com"></div>
+      <p class="err" id="wlerr" role="alert"></p>
+      <div><button class="btn b-light" type="submit">Join the waitlist</button></div>
+    </div>
+    <div class="ok"><div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      <h3 id="wl-dh" tabindex="-1">You're on the list.</h3>
+      <p class="sub" id="wl-dp" style="margin-top:12px"></p>
+      <div style="margin-top:22px"><button class="btn b-dghost" type="button" id="wl-close">Close</button></div>
+    </div>
+  </form>
+</dialog>
 <footer>
   <div class="ft">
     <div><span class="logo"><svg viewBox="0 0 3803 1527" aria-hidden="true"><use href="#tb-mark" x="-492" y="-499" width="4792" height="2560"/></svg><span>Thirdbots</span></span><p>AI agents for growing businesses.</p></div>
@@ -615,6 +654,24 @@ form.addEventListener('submit',async e=>{
 $('#copy').addEventListener('click',async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText($('#sum').textContent);b.textContent='Copied'}catch(_){const r=document.createRange();r.selectNodeContents($('#sum'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);b.textContent='Selected, press copy'}setTimeout(()=>b.textContent='Copy brief',2200)});
 $('#edit').addEventListener('click',()=>form.classList.remove('sent'));
 $('#yr').textContent=new Date().getFullYear();
+
+/* waitlist */
+const wl=$('#wl'),wlf=$('#wlf');let wlFor='';
+const wlOpen=p=>{wlFor=p;$('#wl-h').textContent='Join the '+p+' waitlist';$('#wl-s').textContent=p==='ZeroLeak'?'Be among the first businesses to get a ZeroLeak agent. We\'ll email you as soon as it opens.':'Be among the first to build a website with ThirdSite. We\'ll email you as soon as it opens.';wl.classList.remove('done');$('#wlerr').textContent='';wl.showModal();setTimeout(()=>$('#wln').focus(),60)};
+document.addEventListener('click',e=>{const a=e.target.closest('[data-wait]');if(!a||!wl.showModal)return;e.preventDefault();wlOpen(a.dataset.wait)},true);
+const wlClose=()=>wl.close();$('#wl .x').onclick=wlClose;$('#wl-close').onclick=wlClose;
+wl.addEventListener('click',e=>{if(e.target===wl)wlClose()});
+wlf.addEventListener('submit',async e=>{e.preventDefault();
+ const n=$('#wln').value.trim(),m=$('#wle').value.trim(),err=$('#wlerr');
+ if(!n){err.textContent='Add your name.';$('#wln').focus();return}
+ if(!/^\S+@\S+\.\S+$/.test(m)){err.textContent='That email address looks incomplete.';$('#wle').focus();return}
+ err.textContent='';const b=wlf.querySelector('[type=submit]');b.disabled=true;b.textContent='Joining…';
+ let ok=false;try{ok=!!(window.thirdbots&&await window.thirdbots.sendLead({name:n,email:m,service:wlFor+' waitlist',timing:'Waitlist',message:'Joined the '+wlFor+' waitlist from the website.',website:$('#wlw').value}))}catch(_){}
+ b.disabled=false;b.textContent='Join the waitlist';
+ if(!ok){const to=window.THIRDBOTS_EMAIL||'support@thirdbots.com';err.innerHTML='Something went wrong. <a href="mailto:'+to+'?subject='+encodeURIComponent(wlFor+' waitlist')+'&body='+encodeURIComponent('Please add me to the '+wlFor+' waitlist.\n\nName: '+n+'\nEmail: '+m)+'" style="color:inherit">Email us instead</a>.';return}
+ $('#wl-dh').textContent='You\'re on the list, '+n.split(' ')[0]+'.';$('#wl-dp').textContent='We\'ll email '+m+' as soon as '+wlFor+' opens.';
+ wl.classList.add('done');wlf.reset();$('#wl-dh').focus()});
+
 
 /* motion: headline words, scroll reveals and the service pictures */
 window.tbSplit=el=>{if(RM||!el)return;const words=el.textContent.trim().split(/\s+/);el.classList.remove('up','d1');el.innerHTML=words.map((w,i)=>'<span class="w"><span style="animation-delay:'+(.1+i*.07).toFixed(2)+'s">'+w.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c])+'</span></span>').join(' ')};
