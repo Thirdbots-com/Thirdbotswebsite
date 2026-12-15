@@ -11,7 +11,7 @@ No secrets are in this file. They live in `admin-app/.env.local` (local only) an
 | https://www.thirdbots.com | Redirects to thirdbots.com | `thirdbots-site` |
 | https://team.thirdbots.com | Thirdbots Workspace admin panel (`admin-app/`, Next.js 16) | `thirdbots-admin` |
 
-- GitHub: https://github.com/Thirdbots/Thirdbotswebsite, branch `main`.
+- GitHub: https://github.com/Thirdbots-com/Thirdbotswebsite (public, owned by the Thirdbots-com organization), branch `main`. Keep it public: on the Hobby plan Vercel cannot deploy private repos owned by an organization.
 - Vercel team: `thirdbots` (Hobby plan; Hobby is non-commercial, so move to Pro).
 - DNS stays at Hostinger (nameservers unchanged, so email keeps working):
   - `A @` → `216.198.79.1`
