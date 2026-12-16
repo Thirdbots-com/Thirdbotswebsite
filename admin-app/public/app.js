@@ -298,7 +298,7 @@ R.tasks = () => `<div class="ph"><div><h1>Tasks</h1><p>Everything the team is wo
 <div class="filt"><button class="btn sm ${ui.mine ? 'ink' : ''}" id="mine">Assigned to me</button><select id="fpj" style="width:auto;height:28px;font-size:12.5px"><option value="">All projects</option>${Object.entries(PJ).map(([k, [n]]) => `<option value="${k}" ${ui.pj === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><span class="muted small hide-s">Drag cards between columns to change their status.</span></div>
 <div id="tw"></div>`;
 const vis = () => S.tasks.filter(t => (!ui.mine || t.a === ME.id) && (!ui.pj || t.pj === ui.pj));
-const card = t => `<button class="tc" type="button" draggable="true" data-task="${t.id}"><span class="id">TB-${t.id}</span><b>${esc(t.t)}</b><span class="meta"><span class="pr p${t.p}" title="Priority"><i></i><i></i><i></i></span>${t.l ? `<span class="chip">${esc(t.l)}</span>` : ''}${t.d ? `<span class="due ${t.d < dd(0) && t.s !== 'done' ? 'late' : ''}">${fmt(t.d)}</span>` : ''}${av(t.a)}</span></button>`;
+const card = t => `<button class="tc" type="button" draggable="true" data-task="${t.id}"><span class="id">TB-${t.id}</span><b>${esc(t.t)}</b><span class="meta"><span class="pr p${t.p}" title="Priority"><i></i><i></i><i></i></span>${t.l ? `<span class="chip">${esc(t.l)}</span>` : ''}${t.img?.length ? `<span class="imgn" title="${t.img.length} image${t.img.length === 1 ? '' : 's'}">${I('img')}${t.img.length}</span>` : ''}${t.d ? `<span class="due ${t.d < dd(0) && t.s !== 'done' ? 'late' : ''}">${fmt(t.d)}</span>` : ''}${av(t.a)}</span></button>`;
 function drawTasks() {
   const w = $('#tw'); if (!w) return; const v = vis();
   if (!S.tasks.length) { w.innerHTML = `<div class="card">${empty('No tasks yet.', `Press New task, or ask ${AI}: “Add a task for Riya to design the pricing page, due Friday”.`)}</div>`; return }
@@ -311,7 +311,7 @@ function drawTasks() {
   } else w.innerHTML = ST.map(([k, n]) => { const c = v.filter(t => t.s === k); return c.length ? `<div class="card lst" style="margin-bottom:12px"><div class="hd"><h3 style="display:flex;align-items:center;gap:8px"><span class="st ${k}"></span>${n} <span class="muted">${c.length}</span></h3></div>${c.map(trow).join('')}</div>` : '' }).join('') || `<div class="card">${empty('No tasks match.', 'Clear the filters to see everything.')}</div>`;
 }
 A.tasks = () => { drawTasks(); $$('[data-v]').forEach(b => b.onclick = () => { ui.view = b.dataset.v; go() }); $('#mine').onclick = () => { ui.mine = !ui.mine; go() }; $('#fpj').onchange = e => { ui.pj = e.target.value; go() }; $('#newt').onclick = () => newTask('todo') };
-function newTask(s) { openTask(null, { id: null, t: '', s, p: 2, a: ME.id, d: '', l: '', pj: ui.pj || '', desc: '' }) }
+function newTask(s) { openTask(null, { id: null, t: '', s, p: 2, a: ME.id, d: '', l: '', pj: ui.pj || '', desc: '', img: [] }) }
 
 /* task side panel. A new task is created on the server once it has a title. */
 let creating = null;
@@ -328,6 +328,7 @@ function openTask(id, draft) {
   <span>Project</span><select data-p="pj">${opt([['', 'No project'], ...Object.entries(PJ).map(([k, [n]]) => [k, n])], t.pj)}</select>
   <span>Label</span><input type="text" data-p="l" maxlength="40" value="${esc(t.l)}" placeholder="e.g. Design"></div>
   <label class="f">Description<textarea data-p="desc" placeholder="Add details, links or a checklist">${esc(t.desc)}</textarea></label>
+  <div class="f"><span class="muted small">Images</span><div class="timgs" id="timgs"></div><input type="file" id="timf" accept="image/png,image/jpeg,image/webp" multiple hidden></div>
   <div id="pcm">${t.id ? '<p class="muted small">Loading comments…</p>' : '<div style="display:flex;gap:8px;justify-content:flex-end;align-items:center"><span class="muted small" style="margin-right:auto">Comments open after the task is created.</span><button type="button" class="btn" id="pcancel">Cancel</button><button type="button" class="btn ink" id="pcreate">' + I('plus') + 'Create task</button></div>'}</div></div>`;
   const dirtyFields = new Set();
   const save = field => { if (!t.id) return; if (field) dirtyFields.add(field); later('task-' + (t.id || 'new'), async () => {
@@ -338,12 +339,34 @@ function openTask(id, draft) {
     } else { const patch = {}; dirtyFields.forEach(k => patch[k] = t[k]); dirtyFields.clear(); await api('PATCH', 'tasks/' + t.id, patch) }
   }, field === 'desc' || field === 't' || !t.id ? 800 : 10) };
   const close = async () => { await flush('task-' + (t.id || 'new')); if (creating) await creating.catch(() => {}); $('#peek').classList.remove('on'); $('#scrim').classList.remove('on'); if (location.hash.startsWith('#tasks/')) history.replaceState(null, '', '#tasks'); if (location.hash.startsWith('#tasks')) drawTasks(); else go(); counts() };
-  const discard = () => !t.id && (t.t.trim() || t.desc.trim()) ? confirm('Discard this new task? It has not been created yet.') : true;
+  const discard = () => !t.id && (t.t.trim() || t.desc.trim() || (t.img || []).length) ? confirm('Discard this new task? It has not been created yet.') : true;
   const closeNew = () => { if (discard()) close() };
   $('#px').onclick = closeNew; $('#scrim').onclick = closeNew;
+  t.img = t.img || [];
+  const ups = new Set();
+  const drawImgs = () => { const box = $('#timgs'); if (!box) return;
+    box.innerHTML = t.img.map((id, i) => `<div class="timg"><button type="button" class="tv" data-iv="${i}" aria-label="Open image ${i + 1}"><img src="/api/files/${esc(id)}" alt="" loading="lazy"></button><button type="button" class="tx" data-ix="${i}" aria-label="Remove image ${i + 1}">${I('x')}</button></div>`).join('')
+      + [...ups].map(() => '<div class="timg up"><span>Uploading…</span></div>').join('')
+      + (t.img.length + ups.size < 10 ? `<button type="button" class="tadd" id="tadd">${I('img')}<b>Add image</b><span>or paste a screenshot</span></button>` : '');
+    const a = $('#tadd'); if (a) a.onclick = () => $('#timf').click();
+    $$('#timgs [data-iv]').forEach(b => b.onclick = () => viewImg(t.img, +b.dataset.iv));
+    $$('#timgs [data-ix]').forEach(b => b.onclick = () => { if (t.id && !confirm('Remove this image from the task?')) return; t.img = t.img.filter((_, i) => i !== +b.dataset.ix); drawImgs(); save('img') });
+  };
+  const addImgs = files => { const list = [...files].filter(f => /^image\//.test(f.type));
+    if (!list.length) return;
+    const room = 10 - t.img.length - ups.size; if (list.length > room) toast(room > 0 ? `Only ${room} more image${room === 1 ? '' : 's'} fit on a task` : 'A task can have up to 10 images');
+    list.slice(0, Math.max(0, room)).forEach(f => { const p = (async () => { try { const r = await upload(await shrinkImg(f), 'task-image'); t.img = [...t.img, r.id]; save('img') } catch (e) { fail(e) } finally { ups.delete(p); drawImgs() } })(); ups.add(p) });
+    drawImgs();
+  };
+  $('#timf').onchange = e => { addImgs(e.target.files); e.target.value = '' };
+  $('#peek').onpaste = e => { if (!$('#timgs')) return; const fs2 = [...(e.clipboardData?.files || [])]; if (fs2.some(f => /^image\//.test(f.type))) { e.preventDefault(); addImgs(fs2) } };
+  $('#peek').ondragover = e => { if ($('#timgs') && [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault() };
+  $('#peek').ondrop = e => { if (!$('#timgs') || !e.dataTransfer?.files?.length) return; e.preventDefault(); addImgs(e.dataTransfer.files) };
+  drawImgs();
   const create = async () => {
     if (!t.t.trim()) { toast('Give the task a title first'); return $('#ptt').focus() }
-    if (creating) return; const b = $('#pcreate'); b.disabled = true; b.textContent = 'Creating…';
+    if (creating) return; const b = $('#pcreate'); b.disabled = true; b.textContent = ups.size ? 'Uploading images…' : 'Creating…';
+    if (ups.size) { await Promise.all([...ups]); b.textContent = 'Creating…' }
     creating = api('POST', 'tasks', t);
     try { const r = await creating; Object.assign(t, r); S.tasks.push(t); toast(`TB-${t.id} created`); creating = null; close() }
     catch (e) { creating = null; fail(e); b.disabled = false; b.innerHTML = I('plus') + 'Create task' }
@@ -454,6 +477,26 @@ async function upload(file, purpose, extra = {}) {
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || (r.status === 413 ? 'That file is too big. Files can be up to 4 MB.' : 'The upload failed. Try again.'));
   return data;
+}
+/** Big screenshots are scaled down to 2400 px and saved as WebP so they upload fast and stay under 4 MB. */
+async function shrinkImg(f) {
+  if (f.size < 1.5 * 1048576 || !window.createImageBitmap) return f;
+  try {
+    const bmp = await createImageBitmap(f); const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/webp', 0.9));
+    return blob && blob.size < f.size ? new File([blob], f.name.replace(/\.\w+$/, '') + '.webp', { type: 'image/webp' }) : f;
+  } catch (_) { return f }
+}
+/** Full-size view of a task's images: arrows move between them, Escape or a click closes it. */
+function viewImg(ids, i) {
+  let box = $('#imgview'); if (!box) { box = document.createElement('div'); box.id = 'imgview'; box.className = 'imgview'; document.body.append(box) }
+  const show = () => { box.innerHTML = `<img src="/api/files/${esc(ids[i])}" alt="Image ${i + 1} of ${ids.length}"><div class="lbar"><span>${i + 1} / ${ids.length}</span><a href="/api/files/${esc(ids[i])}" target="_blank" rel="noopener">Open original</a><button type="button" aria-label="Close">${I('x')}</button></div>` };
+  const key = e => { if (e.key === 'Escape') { e.stopPropagation(); end() } else if (e.key === 'ArrowRight' && i < ids.length - 1) { i++; show() } else if (e.key === 'ArrowLeft' && i > 0) { i--; show() } };
+  const end = () => { box.classList.remove('on'); document.removeEventListener('keydown', key, true) };
+  box.onclick = e => { if (!e.target.closest('a')) end() };
+  document.addEventListener('keydown', key, true); show(); box.classList.add('on');
 }
 const kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 function saveText(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000) }

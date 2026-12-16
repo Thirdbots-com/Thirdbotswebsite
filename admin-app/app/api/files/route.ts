@@ -1,6 +1,7 @@
 /**
  * Uploads, sent as multipart form data with a `file` field and a `purpose`:
- * "doc" makes a doc from a PDF, Markdown or text file; "receipt" stores a receipt for Money.
+ * "doc" makes a doc from a PDF, Markdown or text file; "receipt" stores a receipt for Money;
+ * "task-image" stores a screenshot or photo for a task.
  */
 import { NextResponse, type NextRequest } from 'next/server';
 import { HttpError, requireMember } from '@/lib/member';
@@ -17,6 +18,7 @@ export async function POST(req: NextRequest) {
     const purpose = form.get('purpose');
     if (purpose === 'doc') return NextResponse.json(await D.createDocFromUpload(me, upload, String(form.get('category') ?? '')));
     if (purpose === 'receipt') return NextResponse.json(await D.saveReceipt(me, upload));
+    if (purpose === 'task-image') return NextResponse.json(await D.saveTaskImage(me, upload));
     throw new HttpError(400, 'Unknown upload.');
   } catch (e) {
     if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status });

@@ -34,6 +34,7 @@ const taskOut = (r: Record<string, any>) => ({
   l: (r.labels?.[0] as string) ?? '',
   pj: (r.project_id as string) ?? '',
   desc: (r.description as string) ?? '',
+  img: ((r.images as string[] | null) ?? []).map(String),
   via: r.created_via as string,
 });
 
@@ -51,6 +52,7 @@ export const TaskInput = z.object({
   l: z.string().trim().max(40),
   pj: uuidOrEmpty,
   desc: z.string().max(20000),
+  img: z.array(z.string().uuid()).max(10, 'A task can have up to 10 images.'),
 });
 export type TaskInputT = z.infer<typeof TaskInput>;
 
@@ -73,11 +75,23 @@ async function notify(memberId: string, kind: string, title: string, link: strin
   await sql`insert into public.notifications (member_id, kind, title, link) values (${memberId}, ${kind}, ${title}, ${link})`;
 }
 
+/** New task images must be image uploads not used by a doc or a money entry, so taking one off a task can't delete anything else. */
+async function checkTaskImages(ids: string[], keep: string[] = []) {
+  const added = ids.filter((id) => !keep.includes(id));
+  if (!added.length) return;
+  const ok = await sql`select f.id from public.files f
+    where f.id = any(${added}::uuid[]) and f.mime like 'image/%'
+      and not exists (select 1 from public.docs d where d.file_id = f.id)
+      and not exists (select 1 from public.money_entries e where e.receipt_id = f.id)`;
+  if (ok.length !== new Set(added).size) throw new HttpError(400, 'One of the images could not be found. Add it again.');
+}
+
 export async function createTask(me: Member, raw: Partial<TaskInputT>, byClaude = false) {
-  const v = TaskInput.parse({ t: '', s: 'todo', p: 2, a: '', d: '', l: '', pj: '', desc: '', ...raw });
-  const [r] = await sql`insert into public.tasks (title, description, status, priority, project_id, assignee_id, created_by, created_via, labels, due_date)
+  const v = TaskInput.parse({ t: '', s: 'todo', p: 2, a: '', d: '', l: '', pj: '', desc: '', img: [], ...raw });
+  await checkTaskImages(v.img);
+  const [r] = await sql`insert into public.tasks (title, description, status, priority, project_id, assignee_id, created_by, created_via, labels, due_date, images)
     values (${v.t}, ${v.desc || null}, ${STATUS_TO_DB[v.s]}, ${v.p}, ${v.pj || null}, ${v.a || null}, ${me.id}, ${byClaude ? 'claude' : 'app'},
-      ${v.l ? [v.l] : []}, ${v.d || null})
+      ${v.l ? [v.l] : []}, ${v.d || null}, ${v.img})
     returning *`;
   if (v.t) await logActivity(me.id, 'created', 'task', r.number, { title: v.t }, byClaude);
   if (v.a && v.a !== me.id) await notify(v.a, 'assigned', `${me.name || me.email} assigned you TB-${r.number}: ${v.t}`, `#tasks/${r.number}`);
@@ -89,12 +103,15 @@ export async function updateTask(me: Member, number: number, raw: Partial<TaskIn
   if (!cur) throw new HttpError(404, `TB-${number} doesn't exist.`);
   const v = TaskInput.partial().parse(raw);
   const next = { ...taskOut(cur), ...v };
+  if (v.img) await checkTaskImages(v.img, taskOut(cur).img);
   const [r] = await sql`update public.tasks set
       title = ${next.t}, description = ${next.desc || null}, status = ${STATUS_TO_DB[next.s as keyof typeof STATUS_TO_DB]},
       priority = ${next.p}, project_id = ${next.pj || null}, assignee_id = ${next.a || null},
-      labels = ${next.l ? [next.l] : []}, due_date = ${next.d || null}
+      labels = ${next.l ? [next.l] : []}, due_date = ${next.d || null}, images = ${next.img}
     where number = ${number} returning *`;
-  const changed = Object.keys(v).filter((k) => k !== 'desc' && (v as any)[k] !== (taskOut(cur) as any)[k]);
+  const gone = (taskOut(cur).img as string[]).filter((id) => !(next.img as string[]).includes(id));
+  if (gone.length) await sql`delete from public.files where id = any(${gone}::uuid[])`;
+  const changed = Object.keys(v).filter((k) => k !== 'desc' && k !== 'img' && (v as any)[k] !== (taskOut(cur) as any)[k]);
   if (changed.length) await logActivity(me.id, 'updated', 'task', number, { title: next.t, changed, status: next.s }, byClaude);
   if (v.a && v.a !== cur.assignee_id && v.a !== me.id)
     await notify(v.a, 'assigned', `${me.name || me.email} assigned you TB-${number}: ${next.t}`, `#tasks/${number}`);
@@ -104,7 +121,8 @@ export async function updateTask(me: Member, number: number, raw: Partial<TaskIn
 }
 
 export async function deleteTask(me: Member, number: number) {
-  const [r] = await sql`delete from public.tasks where number = ${number} returning title`;
+  const [r] = await sql`delete from public.tasks where number = ${number} returning title, images`;
+  if (r?.images?.length) await sql`delete from public.files where id = any(${r.images}::uuid[])`;
   if (!r) throw new HttpError(404, `TB-${number} doesn't exist.`);
   if (r.title) await logActivity(me.id, 'deleted', 'task', number, { title: r.title });
 }
@@ -439,6 +457,14 @@ export async function getFile(id: string) {
   if (!z.string().uuid().safeParse(id).success) return null;
   const [r] = await sql`select name, mime, encode(data, 'base64') as b64 from public.files where id = ${id}`;
   return r ? { name: r.name as string, mime: r.mime as string, data: Buffer.from(r.b64, 'base64') } : null;
+}
+
+/** A screenshot or photo for a task: PNG, JPEG or WebP. */
+export async function saveTaskImage(me: Member, f: Upload) {
+  const t = sniff(f.name, f.bytes);
+  if (!t || !['png', 'jpg', 'webp'].includes(t.kind)) throw new HttpError(415, 'Images can be PNG, JPEG or WebP.');
+  const id = await saveFile(me, { ...f, mime: t.mime });
+  return { id, name: f.name };
 }
 
 const titleFrom = (name: string) => name.replace(/\.(md|markdown|txt|pdf)$/i, '').replace(/[_-]+/g, ' ').trim().replace(/^./, (c) => c.toUpperCase()).slice(0, 160) || 'Untitled';
