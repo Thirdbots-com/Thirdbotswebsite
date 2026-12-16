@@ -304,6 +304,19 @@ footer{background:var(--dk);color:var(--bg);padding:0 var(--pad) 30px}
 .ag .dots i{width:1.3cqw;height:1.3cqw;border-radius:50%;background:#8a867e;animation:dot 1s ease-in-out infinite}
 .ag .dots i:nth-child(2){animation-delay:.15s}.ag .dots i:nth-child(3){animation-delay:.3s}
 @keyframes dot{0%,60%,100%{transform:none;opacity:.5}30%{transform:translateY(-.8cqw);opacity:1}}
+/* ZeroLeak chat: new messages arrive at the bottom and older ones slide up and fade */
+.ag .feed{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;gap:2.2cqw;overflow:hidden;padding-bottom:7cqw;-webkit-mask-image:linear-gradient(transparent,#000 22%);mask-image:linear-gradient(transparent,#000 22%);transition:opacity .45s ease}
+.ag .feed.clear{opacity:0}
+.ag .feed .m{flex:none}
+.ag .feed .m.u{transform-origin:right bottom}.ag .feed .m.a{transform-origin:left bottom}
+.ag .feed .m.in{animation:msgin .55s cubic-bezier(.16,.84,.2,1) both}
+@keyframes msgin{from{opacity:0;transform:translateY(2.4cqw) scale(.94)}to{opacity:1;transform:none}}
+.ag .ty{display:inline-flex;align-items:center;gap:.9cqw;height:1.4em}
+.ag .ty i{width:1.3cqw;height:1.3cqw;border-radius:50%;background:#8a867e;animation:dot 1s ease-in-out infinite}
+.ag .ty i:nth-child(2){animation-delay:.15s}.ag .ty i:nth-child(3){animation-delay:.3s}
+.ag .m .qr{display:flex;margin-top:1.6cqw}
+.ag .qr span{transition:background .35s,color .35s,box-shadow .35s,transform .35s}
+.ag .qr span.sel{background:var(--ink);color:var(--bg);box-shadow:none;transform:scale(1.04)}
 /* the pictures play like a short clip, then start again */
 .anim.ag>.m,.anim.ws>.pr,.anim.ws>.nb,.anim.ws>h5,.anim.ws>i,.anim.ws>.bn{opacity:0}
 .ag>.m.u{--d:.4s}.ag>.m.a{--d:1.2s}
@@ -418,7 +431,7 @@ body.in-doc main>section{display:none}body.in-doc main>.view.on{display:block}
     </div>
     <div class="svs">
       <article class="sv wide">
-        <div class="art p1" aria-hidden="true"><div class="card ag"><div class="r"><b></b>ZeroLeak agent</div><div class="m u">Did the Northwind invoice get paid?</div><div class="m a"><span class="tx">Yes, this morning. I've updated the sheet and sent a thank-you.</span><span class="dots"><i></i><i></i><i></i></span></div></div></div>
+        <div class="art p1" aria-hidden="true"><div class="card ag"><div class="r"><b></b>ZeroLeak agent</div><div class="feed"><div class="m u">I want to book a game slot for Saturday.</div><div class="m a">Sure! These slots are open on Saturday:<span class="qr"><span>4:00 PM</span><span class="sel">6:00 PM</span><span>8:00 PM</span></span></div><div class="m u">Book 6 PM for 4 players.</div><div class="m a">Done ✓ Court 2 is booked for Saturday at 6 PM. Confirmation sent on WhatsApp.</div></div></div></div>
         <div class="body">
           <div class="tt"><h3>ZeroLeak</h3><span class="tag dk">Launching soon</span></div>
           <p class="lede">Our AI agent service. Agents that learn how your business works and handle the repeat work for you.</p>
@@ -709,12 +722,56 @@ if(!RM&&'IntersectionObserver' in window){
  const groups=[['#services .head'],['.svs>.sv',.12],['#approach .head'],['.pr>div',.1],['#about .head'],['.ab .story'],['.team>.mate',.1],['.faq>h2'],['.faq details',.06],['.ct>div'],['#form'],['.ft>div',.06],['.word']];
  const io=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;const el=e.target;el.classList.add('in');io.unobserve(el);setTimeout(()=>el.style.transitionDelay='',1400)}),{rootMargin:'0px 0px -8% 0px',threshold:.12});
  groups.forEach(([sel,step])=>$$(sel).forEach((el,i)=>{if(el.closest('.view'))return;el.classList.add('rv');if(step)el.style.transitionDelay=(i*step).toFixed(2)+'s';io.observe(el)}));
- const cards=$$('.art .card.ag,.art .card.ws');
+ const cards=$$('.art .card.ws');
  const play=c=>{c.classList.remove('out','play');void c.offsetWidth;c.classList.add('play')};
  const loop=new IntersectionObserver(es=>es.forEach(e=>{const c=e.target;if(e.isIntersecting&&!c._t){play(c);c._t=setInterval(()=>{c.classList.add('out');setTimeout(()=>play(c),600)},9000)}else if(!e.isIntersecting&&c._t){clearInterval(c._t);c._t=0}}),{threshold:.3});
  cards.forEach(c=>{c.classList.add('anim');loop.observe(c)});
 }
 
+
+/* ZeroLeak chat: plays short conversations one after another while it's on screen */
+(()=>{
+ const card=$('.art .card.ag'),feed=card&&card.querySelector('.feed');
+ if(!feed||RM||!('IntersectionObserver' in window))return;
+ // each turn: [who, text, quick replies, which reply gets picked]
+ const C=[
+  [['u','I want to book a game slot for Saturday.'],
+   ['a','Sure! These slots are open on Saturday:',['4:00 PM','6:00 PM','8:00 PM'],1],
+   ['u','Book 6 PM for 4 players.'],
+   ['a','Done ✓ Court 2 is booked for Saturday at 6 PM. Confirmation sent on WhatsApp.']],
+  [['u','Did the Northwind invoice get paid?'],
+   ['a','Yes, ₹48,000 came in this morning. I\'ve marked it paid in the sheet.'],
+   ['u','Great, send them a thank-you.'],
+   ['a','Sent ✓ I\'ve also scheduled their next invoice for 1 January.']],
+  [['u','Can I get a haircut tomorrow?'],
+   ['a','Tomorrow these times are free:',['11:30 AM','3:00 PM','5:30 PM'],1],
+   ['u','3 PM works for me.'],
+   ['a','Booked ✓ See you tomorrow at 3 PM. I\'ll send a reminder an hour before.']]
+ ];
+ const esc=t=>t.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+ let on=false,wake=null;
+ new IntersectionObserver(([e])=>{on=e.isIntersecting;if(on&&wake){wake();wake=null}},{threshold:.25}).observe(card);
+ const wait=async ms=>{await new Promise(r=>setTimeout(r,ms));while(!on||document.hidden)await new Promise(r=>{wake=r;setTimeout(r,800)})};
+ const add=(who,html)=>{const m=document.createElement('div');m.className='m '+who+' in';m.innerHTML=html;feed.append(m);while(feed.children.length>7)feed.firstElementChild.remove();return m};
+ (async()=>{
+  await wait(300);
+  for(let ci=0;;ci=(ci+1)%C.length){
+   feed.classList.add('clear');await wait(450);feed.innerHTML='';feed.classList.remove('clear');
+   for(const [who,text,chips,pick] of C[ci]){
+    if(who==='u'){await wait(650);add('u',esc(text))}
+    else{
+     await wait(450);const m=add('a','<span class="ty"><i></i><i></i><i></i></span>');
+     await wait(1150);
+     m.innerHTML=esc(text)+(chips?'<span class="qr">'+chips.map(c=>'<span>'+esc(c)+'</span>').join('')+'</span>':'');
+     m.classList.remove('in');void m.offsetWidth;m.classList.add('in');
+     if(pick!=null){await wait(1100);m.querySelectorAll('.qr span')[pick].classList.add('sel')}
+    }
+    await wait(1000);
+   }
+   await wait(2600);
+  }
+ })();
+})();
 
 /* legal pages live inside this page: #privacy, #terms, #data-deletion */
 const f=$('#dform');f.addEventListener('submit',e=>{e.preventDefault();const n=$('#dn').value.trim(),m=$('#de').value.trim(),x=$('#dm').value.trim(),err=$('#derr');
