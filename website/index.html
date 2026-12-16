@@ -189,7 +189,9 @@ button,input,textarea{font:inherit;color:inherit}
 .pr p{color:var(--mu);margin-top:12px;max-width:34ch}
 
 /* about */
-.ab{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px 6vw;align-items:start}
+#about .head{grid-template-columns:1fr;gap:14px;align-items:start}#about .head .lede{max-width:40ch}
+.ab{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:40px 6vw;align-items:start}
+.ab .story{padding-top:28px;border-top:1px solid var(--ink)}
 .ab .story p{color:var(--mu);font-size:clamp(17px,1.3vw,19px);line-height:1.6;max-width:46ch}
 .ab .story p+p{margin-top:16px}
 .team{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}

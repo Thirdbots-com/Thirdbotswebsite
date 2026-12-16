@@ -107,13 +107,21 @@
     if (!sec || !Array.isArray(sec.order)) return;
     const main = $('main');
     const firstPage = $('main > .view');
-    for (const id of sec.order) {
+    // Sections the workspace doesn't list yet (like a new one) keep their place after the section they follow in the page.
+    const order = sec.order.slice();
+    const own = [...main.children].filter((el) => el.tagName === 'SECTION' && el.id && !el.classList.contains('view')).map((el) => el.id);
+    own.forEach((id, i) => {
+      if (order.includes(id)) return;
+      const prev = own.slice(0, i).reverse().find((p) => order.includes(p));
+      order.splice(prev ? order.indexOf(prev) + 1 : order.length, 0, id);
+    });
+    for (const id of order) {
       const el = document.getElementById(id);
       if (!el || id === 'hero' || el.parentElement !== main) continue;
       main.insertBefore(el, firstPage); // moves it to the end of the home page, in order
     }
     const hidden = sec.hidden || [];
-    for (const id of ['services', 'approach', 'faq', 'contact']) {
+    for (const id of ['services', 'approach', 'about', 'faq', 'contact']) {
       const el = document.getElementById(id);
       if (!el) continue;
       const off = hidden.includes(id);
