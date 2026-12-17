@@ -149,7 +149,7 @@
     if (seo.title && $('.hero')) document.title = seo.title; // home page only; policy pages keep their own title
     if (seo.description) $('meta[name=description]')?.setAttribute('content', seo.description);
     const so = st.social || {};
-    const links = [['LinkedIn', so.linkedin], ['Instagram', so.instagram], ['X', so.x], ['YouTube', so.youtube]].filter(([, u]) => u && /^https?:\/\//.test(u));
+    const links = [['LinkedIn', so.linkedin], ['X', so.x], ['YouTube', so.youtube]].filter(([, u]) => u && /^https?:\/\//.test(u));
     const list = $$('footer h4').find((h) => h.textContent.trim() === 'Contact')?.nextElementSibling;
     if (list) {
       $$('li[data-social]', list).forEach((li) => li.remove());
