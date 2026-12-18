@@ -698,7 +698,7 @@ $('#yr').textContent=new Date().getFullYear();
 
 /* waitlist */
 const wl=$('#wl'),wlf=$('#wlf');let wlFor='';
-const wlOpen=p=>{wlFor=p;$('#wl-h').textContent='Join the '+p+' waitlist';$('#wl-s').textContent=p==='ZeroLeak'?'Be among the first businesses to get a ZeroLeak agent. We\'ll email you as soon as it opens.':'Be among the first to build a website with ThirdSite. We\'ll email you as soon as it opens.';wl.classList.remove('sent-ok');$('#wlerr').textContent='';wl.showModal();setTimeout(()=>$('#wln').focus(),60)};
+const wlOpen=p=>{wlFor=p;$('#wl-h').textContent='Join the '+p+' waitlist';$('#wl-s').textContent='Be among the first businesses to get a '+p+' agent. We\'ll email you as soon as it opens.';wl.classList.remove('sent-ok');$('#wlerr').textContent='';wl.showModal();setTimeout(()=>$('#wln').focus(),60)};
 document.addEventListener('click',e=>{const a=e.target.closest('[data-wait]');if(!a||!wl.showModal)return;e.preventDefault();wlOpen(a.dataset.wait)},true);
 window.tbDone=(h,p)=>{if(!wl.showModal)return false;$('#wl-dh').textContent=h;$('#wl-dp').textContent=p;wl.classList.add('sent-ok');if(!wl.open)wl.showModal();setTimeout(()=>$('#wl-close').focus(),60);return true};
 const wlClose=()=>wl.close();$('#wl .x').onclick=wlClose;$('#wl-close').onclick=wlClose;
