@@ -64,8 +64,8 @@ const stName = k => (ST.find(s => s[0] === k) || [, k])[1];
 const empty = (title, text) => `<div class="empty"><b>${title}</b>${text}</div>`;
 
 /* ---------- router ---------- */
-const T = { home: 'My day', inbox: 'Inbox', analytics: 'Analytics', homepage: 'Home page', pages: 'Pages and policies', leads: 'Leads', settings: 'Settings', tasks: 'Tasks', projects: 'Projects', docs: 'Docs', money: 'Money', team: 'Team' };
-const GRP = { analytics: 'Website', homepage: 'Website', pages: 'Website', leads: 'Website', settings: 'Website', tasks: 'Team', projects: 'Team', docs: 'Team', money: 'Team', team: 'Team' };
+const T = { home: 'My day', inbox: 'Inbox', analytics: 'Analytics', homepage: 'Home page', pages: 'Pages and policies', leads: 'Leads', settings: 'Settings', tasks: 'Tasks', projects: 'Projects', ideas: 'Ideas', docs: 'Docs', money: 'Money', team: 'Team' };
+const GRP = { analytics: 'Website', homepage: 'Website', pages: 'Website', leads: 'Website', settings: 'Website', tasks: 'Team', projects: 'Team', ideas: 'Team', docs: 'Team', money: 'Team', team: 'Team' };
 let ui = { range: 30, view: 'board', mine: false, pj: '', pol: 'privacy', set: 'brand' };
 function go() {
   const [r, arg] = (location.hash.slice(1) || 'home').split('/'); const k = T[r] ? r : 'home';
@@ -564,6 +564,128 @@ function openDoc(d, isNew) {
   $('#ddel').onclick = async () => { if (!confirm(`Delete “${d.title}”? This can't be undone.`)) return; try { pending.delete('doc-' + d.id); await api('DELETE', 'docs/' + d.id); S.docs = S.docs.filter(x => x !== d); toast('Doc deleted'); close() } catch (e) { fail(e) } };
   show();
   $('#peek').classList.add('on'); $('#scrim').classList.add('on'); (isNew ? $('#dtt') : $('#px')).focus(); if (isNew) $('#dtt').select();
+}
+
+/* ---------- Ideas ---------- */
+/* A shared board: write an idea up, add images and PDFs, upvote the ones you like. */
+const IST = [['new', 'New'], ['exploring', 'Exploring'], ['planned', 'Planned'], ['done', 'Done'], ['parked', 'Parked']];
+const ICHIP = { new: 'info', exploring: 'warn', planned: '', done: 'ok', parked: 'bad' };
+const istName = k => (IST.find(s => s[0] === k) || [, k])[1];
+ui.is = ''; ui.iq = ''; ui.isort = 'new';
+const plain = s => String(s || '').replace(/[#*_>`|~[\]()-]/g, '').replace(/\s+/g, ' ').trim();
+R.ideas = () => `<div class="ph"><div><h1>Ideas</h1><p>Anything worth building, trying or fixing. Write it down, add images or PDFs, and upvote the ones you like.</p></div><button class="btn ink" id="newi">${I('plus')}New idea</button></div>
+${S.ideas.length ? `<div class="filt" style="flex-wrap:wrap"><input type="search" id="iq" placeholder="Search ideas" value="${esc(ui.iq)}" style="max-width:260px;height:32px">
+ <div class="seg" id="ifs">${[['', 'All'], ...IST].map(([k, n]) => `<button class="${ui.is === k ? 'on' : ''}" data-is="${k}">${n}<span class="muted"> ${k ? S.ideas.filter(i => i.s === k).length : S.ideas.length}</span></button>`).join('')}</div>
+ <select id="isort" style="width:auto;height:30px;margin-left:auto"><option value="new" ${ui.isort === 'new' ? 'selected' : ''}>Recently updated</option><option value="top" ${ui.isort === 'top' ? 'selected' : ''}>Most upvoted</option></select></div>
+ <div class="ideas" id="igrid"></div>` : `<div class="card">${empty('No ideas yet.', 'Press New idea to write one down. Add a screenshot, a sketch or a PDF so the team sees what you mean.')}</div>`}`;
+const icard = i => { const v = i.votes.includes(ME.id); return `<div class="card idea" data-idea="${i.id}" tabindex="0" role="button">
+  ${i.img.length ? `<div class="icover"><img src="/api/files/${esc(i.img[0])}" alt="" loading="lazy"></div>` : ''}
+  <div class="ibd"><span style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip ${ICHIP[i.s]}">${istName(i.s)}</span>${i.tag ? `<span class="chip">${esc(i.tag)}</span>` : ''}</span>
+  <b>${esc(i.t || 'Untitled idea')}</b>${i.body ? `<span class="muted isn">${esc(plain(i.body).slice(0, 160))}</span>` : ''}
+  <span class="ift">${av(i.by)}<small class="muted">${ago(i.up)}</small>${i.img.length ? `<span class="imgn" title="Images">${I('img')}${i.img.length}</span>` : ''}${i.att.length ? `<span class="imgn" title="PDFs">${I('file')}${i.att.length}</span>` : ''}
+  <button type="button" class="vote ${v ? 'on' : ''}" data-vote="${i.id}" aria-pressed="${v}" aria-label="${v ? 'Take back your upvote' : 'Upvote'}" title="${i.votes.map(id => PEOPLE[id]?.name).filter(Boolean).join(', ') || 'Upvote'}">${I('up')}${i.votes.length}</button></span></div></div>` };
+function drawIdeas() {
+  const g = $('#igrid'); if (!g) return; const q = ui.iq.toLowerCase();
+  const list = S.ideas.filter(i => (!ui.is || i.s === ui.is) && (!q || [i.t, i.body, i.tag, ...i.att.map(a => a.name)].some(x => (x || '').toLowerCase().includes(q))))
+    .sort((a, b) => ui.isort === 'top' ? b.votes.length - a.votes.length || String(b.up).localeCompare(String(a.up)) : String(b.up).localeCompare(String(a.up)));
+  g.innerHTML = list.map(icard).join('') || `<p class="muted">No ideas match.</p>`;
+  $$('[data-idea]', g).forEach(c => { c.onclick = e => { if (!e.target.closest('[data-vote]')) openIdea(S.ideas.find(i => i.id === c.dataset.idea)) }; c.onkeydown = e => { if (e.key === 'Enter' && e.target === c) c.click() } });
+  $$('[data-vote]', g).forEach(b => b.onclick = () => vote(S.ideas.find(i => i.id === b.dataset.vote), drawIdeas));
+}
+async function vote(i, then) {
+  const before = i.votes; i.votes = i.votes.includes(ME.id) ? i.votes.filter(x => x !== ME.id) : [...i.votes, ME.id]; then();
+  try { i.votes = (await api('POST', `ideas/${i.id}/vote`)).votes; then() } catch (e) { i.votes = before; then(); fail(e) }
+}
+A.ideas = () => {
+  $('#newi').onclick = () => openIdea({ id: null, t: '', body: '', s: 'new', tag: '', img: [], att: [], votes: [], by: ME.id, up: new Date().toISOString() });
+  const q = $('#iq'); if (q) q.oninput = () => { ui.iq = q.value; drawIdeas() };
+  $$('[data-is]').forEach(b => b.onclick = () => { ui.is = b.dataset.is; $$('[data-is]').forEach(x => x.classList.toggle('on', x === b)); drawIdeas() });
+  const so = $('#isort'); if (so) so.onchange = () => { ui.isort = so.value; drawIdeas() };
+  drawIdeas();
+};
+/* The idea panel. A new idea is saved once it has a title; images and PDFs can go on before that. */
+function openIdea(i) {
+  if (!i) return;
+  const isNew = !i.id, mine = i.by === ME.id || canEdit();
+  let mode = isNew || !i.body.trim() ? 'edit' : 'read', saving = null;
+  const opt = (pairs, cur) => pairs.map(([k, n]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  $('#peek').classList.add('wide');
+  $('#peek').innerHTML = `<div class="ph2">${isNew ? 'New idea' : 'Idea'}${i.by ? `<span>·</span><span class="small">shared by ${esc(PEOPLE[i.by]?.name || 'a former member')}</span>` : ''}<span style="margin-left:auto"></span>
+   <button type="button" class="vote ${i.votes.includes(ME.id) ? 'on' : ''}" id="ivote" ${isNew ? 'hidden' : ''}>${I('up')}<span>${i.votes.length}</span></button>
+   ${!isNew && mine ? `<button class="btn ghost sm" id="idel">${I('trash')}<span class="hide-s">Delete</span></button>` : ''}<button class="btn ghost sm" id="px" aria-label="Close">${I('x')}</button></div>
+  <div class="pb2"><label class="sr" for="itt">Title</label><textarea id="itt" class="serif" style="font-size:26px;border:0;padding:0;min-height:0;background:transparent;line-height:1.15" rows="1" maxlength="200" placeholder="What's the idea?">${esc(i.t)}</textarea>
+  <div class="props"><span>Status</span><select id="is">${opt(IST, i.s)}</select><span>Tag</span><input type="text" id="itag" maxlength="40" value="${esc(i.tag)}" placeholder="e.g. ZeroLeak, Marketing" list="itags"><datalist id="itags">${[...new Set(S.ideas.map(x => x.tag).filter(Boolean))].map(t => `<option value="${esc(t)}">`).join('')}</datalist></div>
+  <div class="f"><span style="display:flex;align-items:center"><span class="muted small">Write-up</span><div class="seg" id="imode" style="margin-left:auto"><button type="button" data-m="read">Read</button><button type="button" data-m="edit">Write</button></div></span>
+   <div id="iread" class="md"></div><div id="iedit"><textarea id="ibody" class="docbody" style="min-height:220px" placeholder="Describe it: the problem, who it helps, how it could work. Markdown works: # headings, - lists, **bold**, [links](https://…).">${esc(i.body)}</textarea></div></div>
+  <div class="f"><span class="muted small">Images</span><div class="timgs" id="iimgs"></div><input type="file" id="iimf" accept="image/png,image/jpeg,image/webp" multiple hidden></div>
+  <div class="f"><span class="muted small">PDFs</span><div id="iatt" class="iatt"></div><input type="file" id="iatf" accept="application/pdf,.pdf" multiple hidden></div>
+  ${isNew ? `<div style="display:flex;gap:8px;justify-content:flex-end;align-items:center"><span class="muted small" style="margin-right:auto">Paste or drop screenshots and PDFs anywhere on this panel.</span><button type="button" class="btn" id="icancel">Cancel</button><button type="button" class="btn ink" id="icreate">${I('plus')}Share idea</button></div>` : '<p class="muted small">Paste or drop screenshots and PDFs anywhere on this panel. Changes save as you type.</p>'}</div>`;
+  const ups = new Set();
+  const save = (fields, ms = 700) => { if (!i.id) return; later('idea-' + i.id, async () => { const patch = {}; fields.forEach(k => patch[k] = k === 'att' ? i.att.map(a => a.id) : i[k]); const r = await api('PATCH', 'ideas/' + i.id, patch); i.up = r.up }, ms) };
+  const pend = new Set(); const queue = (k, ms) => { pend.add(k); save([...pend], ms); };
+  const flushI = () => flush('idea-' + i.id);
+  const show = () => {
+    $$('#imode button').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
+    $('#iread').hidden = mode !== 'read'; $('#iedit').hidden = mode !== 'edit';
+    if (mode === 'read') $('#iread').innerHTML = i.body.trim() ? mdRender(i.body) : '<p class="muted">Nothing written yet. Press Write to add details.</p>';
+  };
+  const drawImgs = () => { const box = $('#iimgs'); if (!box) return;
+    box.innerHTML = i.img.map((id, n) => `<div class="timg"><button type="button" class="tv" data-iv="${n}" aria-label="Open image ${n + 1}"><img src="/api/files/${esc(id)}" alt="" loading="lazy"></button><button type="button" class="tx" data-ix="${n}" aria-label="Remove image ${n + 1}">${I('x')}</button></div>`).join('')
+      + [...ups].filter(p => p.kind === 'img').map(() => '<div class="timg up"><span>Uploading…</span></div>').join('')
+      + (i.img.length < 12 ? `<button type="button" class="tadd" id="iadd">${I('img')}<b>Add image</b><span>or paste a screenshot</span></button>` : '');
+    { const a = $('#iadd'); if (a) a.onclick = () => $('#iimf').click() }
+    $$('#iimgs [data-iv]').forEach(b => b.onclick = () => viewImg(i.img, +b.dataset.iv));
+    $$('#iimgs [data-ix]').forEach(b => b.onclick = () => { if (i.id && !confirm('Remove this image from the idea?')) return; i.img = i.img.filter((_, n) => n !== +b.dataset.ix); drawImgs(); queue('img', 10) });
+  };
+  const drawAtt = () => { const box = $('#iatt'); if (!box) return;
+    box.innerHTML = i.att.map((a, n) => `<div class="li iat">${I('file')}<span class="t"><a href="/api/files/${esc(a.id)}" target="_blank" rel="noopener">${esc(a.name)}</a><small>PDF${a.size ? ' · ' + kb(a.size) : ''}</small></span><a class="btn ghost sm" href="/api/files/${esc(a.id)}?download=1" title="Download">${I('down')}</a><button type="button" class="btn ghost sm" data-ax="${n}" aria-label="Remove ${esc(a.name)}">${I('x')}</button></div>`).join('')
+      + [...ups].filter(p => p.kind === 'pdf').map(p => `<div class="li iat up">${I('file')}<span class="t"><b>${esc(p.name)}</b><small>Uploading…</small></span></div>`).join('')
+      + (i.att.length < 10 ? `<button type="button" class="btn sm" id="iatb">${I('upload')}Add PDF</button>` : '');
+    { const a = $('#iatb'); if (a) a.onclick = () => $('#iatf').click() }
+    $$('#iatt [data-ax]').forEach(b => b.onclick = () => { if (i.id && !confirm('Remove this PDF from the idea?')) return; i.att = i.att.filter((_, n) => n !== +b.dataset.ax); drawAtt(); queue('att', 10) });
+  };
+  const addFiles = files => {
+    const list = [...files], imgs = list.filter(f => /^image\//.test(f.type)), pdfs = list.filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
+    if (list.length && !imgs.length && !pdfs.length) return toast('Ideas take images (PNG, JPEG, WebP) and PDFs');
+    const roomI = 12 - i.img.length - [...ups].filter(p => p.kind === 'img').length, roomP = 10 - i.att.length - [...ups].filter(p => p.kind === 'pdf').length;
+    if (imgs.length > roomI) toast(roomI > 0 ? `Only ${roomI} more image${roomI === 1 ? '' : 's'} fit` : 'An idea can have up to 12 images');
+    if (pdfs.length > roomP) toast(roomP > 0 ? `Only ${roomP} more PDF${roomP === 1 ? '' : 's'} fit` : 'An idea can have up to 10 PDFs');
+    const go1 = (f, kind) => { const p = (async () => { try {
+        if (kind === 'img') { const r = await upload(await shrinkImg(f), 'idea-image'); i.img = [...i.img, r.id]; queue('img', 10) }
+        else { const r = await upload(f, 'idea-pdf'); i.att = [...i.att, { id: r.id, name: r.name, size: r.size }]; queue('att', 10) }
+      } catch (e) { fail(e) } finally { ups.delete(p); if (kind === 'img') drawImgs(); else drawAtt() } })(); p.kind = kind; p.name = f.name; ups.add(p) };
+    imgs.slice(0, Math.max(0, roomI)).forEach(f => go1(f, 'img')); pdfs.slice(0, Math.max(0, roomP)).forEach(f => go1(f, 'pdf'));
+    drawImgs(); drawAtt();
+  };
+  $('#iimf').onchange = e => { addFiles(e.target.files); e.target.value = '' };
+  $('#iatf').onchange = e => { addFiles(e.target.files); e.target.value = '' };
+  const pk = $('#peek');
+  pk.onpaste = e => { if (!$('#iimgs')) return; const fs2 = [...(e.clipboardData?.files || [])]; if (fs2.length) { e.preventDefault(); addFiles(fs2) } };
+  pk.ondragover = e => { if ($('#iimgs') && [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault() };
+  pk.ondrop = e => { if (!$('#iimgs') || !e.dataTransfer?.files?.length) return; e.preventDefault(); addFiles(e.dataTransfer.files) };
+  const close = async () => { if (i.id) await flushI(); pk.onpaste = pk.ondragover = pk.ondrop = null; pk.classList.remove('on', 'wide'); $('#scrim').classList.remove('on'); if (location.hash === '#ideas') go() };
+  const leaveNew = () => { if (isNew && !i.id && (i.t.trim() || i.body.trim() || i.img.length || i.att.length) && !confirm('Discard this idea? It has not been shared yet.')) return; close() };
+  $('#px').onclick = leaveNew; $('#scrim').onclick = leaveNew;
+  $$('#imode button').forEach(b => b.onclick = () => { mode = b.dataset.m; show(); if (mode === 'edit') $('#ibody').focus() });
+  $('#itt').oninput = e => { i.t = e.target.value; if (i.id && i.t.trim()) queue('t') };
+  $('#itt').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (isNew && !i.id) share() } };
+  $('#ibody').oninput = e => { i.body = e.target.value; queue('body') };
+  $('#is').onchange = e => { i.s = e.target.value; queue('s', 10) };
+  $('#itag').oninput = e => { i.tag = e.target.value; queue('tag') };
+  const share = async () => {
+    if (!i.t.trim()) { toast('Give the idea a title first'); return $('#itt').focus() }
+    if (saving) return; const b = $('#icreate'); b.disabled = true; b.textContent = ups.size ? 'Uploading files…' : 'Sharing…';
+    if (ups.size) { await Promise.all([...ups]); b.textContent = 'Sharing…' }
+    saving = api('POST', 'ideas', { t: i.t, body: i.body, s: i.s, tag: i.tag, img: i.img, att: i.att.map(a => a.id) });
+    try { const r = await saving; Object.assign(i, r); S.ideas.unshift(i); toast('Idea shared with the team'); close() }
+    catch (e) { saving = null; fail(e); b.disabled = false; b.innerHTML = I('plus') + 'Share idea' }
+  };
+  if (isNew) { $('#icreate').onclick = share; $('#icancel').onclick = leaveNew }
+  const vb = $('#ivote'); if (vb) vb.onclick = () => vote(i, () => { vb.classList.toggle('on', i.votes.includes(ME.id)); vb.querySelector('span').textContent = i.votes.length });
+  const del = $('#idel'); if (del) del.onclick = async () => { if (!confirm(`Delete the idea “${i.t || 'Untitled idea'}” with its images and PDFs? This can't be undone.`)) return;
+    try { pending.delete('idea-' + i.id); await api('DELETE', 'ideas/' + i.id); S.ideas = S.ideas.filter(x => x !== i); toast('Idea deleted'); close() } catch (e) { fail(e) } };
+  show(); drawImgs(); drawAtt();
+  pk.classList.add('on'); $('#scrim').classList.add('on'); (isNew ? $('#itt') : $('#px')).focus();
 }
 
 /* ---------- Money ---------- */

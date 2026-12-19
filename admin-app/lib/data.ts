@@ -82,7 +82,8 @@ async function checkTaskImages(ids: string[], keep: string[] = []) {
   const ok = await sql`select f.id from public.files f
     where f.id = any(${added}::uuid[]) and f.mime like 'image/%'
       and not exists (select 1 from public.docs d where d.file_id = f.id)
-      and not exists (select 1 from public.money_entries e where e.receipt_id = f.id)`;
+      and not exists (select 1 from public.money_entries e where e.receipt_id = f.id)
+      and not exists (select 1 from public.ideas i where f.id = any(i.images) or f.id = any(i.attachments))`;
   if (ok.length !== new Set(added).size) throw new HttpError(400, 'One of the images could not be found. Add it again.');
 }
 
@@ -562,6 +563,116 @@ export async function deleteMoney(me: Member, id: string) {
   await logActivity(me.id, 'deleted', r.kind, id, { title: `₹${Number(r.amount).toLocaleString('en-IN')} ${r.category}` });
 }
 
+/* ---------------- ideas ---------------- */
+
+export const IDEA_STATUS = ['new', 'exploring', 'planned', 'done', 'parked'] as const;
+
+const ideaOut = (r: Record<string, any>) => ({
+  id: r.id as string,
+  t: r.title as string,
+  body: r.body as string,
+  s: r.status as string,
+  tag: r.tag as string,
+  img: ((r.images as string[] | null) ?? []).map(String),
+  att: ((r.attachments as any[] | null) ?? []).map((a) => (typeof a === 'string' ? { id: a, name: 'PDF', size: 0 } : a)),
+  votes: ((r.votes as string[] | null) ?? []).map(String),
+  by: (r.author_id as string) ?? '',
+  at: r.created_at,
+  up: r.updated_at,
+});
+
+const IdeaInput = z.object({
+  t: z.string().trim().max(200),
+  body: z.string().max(50000),
+  s: z.enum(IDEA_STATUS),
+  tag: z.string().trim().max(40),
+  img: z.array(z.string().uuid()).max(12, 'An idea can have up to 12 images.'),
+  att: z.array(z.string().uuid()).max(10, 'An idea can have up to 10 PDFs.'),
+}).partial();
+
+/** Rows with each attachment's file name and size, for the cards and the panel. */
+async function ideaRows(where: { id?: string } = {}) {
+  return sql`select i.*, coalesce((select json_agg(json_build_object('id', f.id, 'name', f.name, 'size', f.size) order by a.n)
+        from unnest(i.attachments) with ordinality a(fid, n) join public.files f on f.id = a.fid), '[]') as attachments
+      from public.ideas i where (${where.id ?? null}::uuid is null or i.id = ${where.id ?? null}) order by i.updated_at desc`;
+}
+
+export async function listIdeas() {
+  return (await ideaRows()).map(ideaOut);
+}
+
+/** New files on an idea must be fresh uploads of the right kind that nothing else uses, so removing one can't delete anything else. */
+async function checkIdeaFiles(ids: string[], keep: string[], kind: 'image' | 'pdf') {
+  const added = ids.filter((id) => !keep.includes(id));
+  if (!added.length) return;
+  const ok = await sql`select f.id from public.files f
+    where f.id = any(${added}::uuid[]) and (case when ${kind} = 'pdf' then f.mime = 'application/pdf' else f.mime like 'image/%' end)
+      and not exists (select 1 from public.docs d where d.file_id = f.id)
+      and not exists (select 1 from public.money_entries e where e.receipt_id = f.id)
+      and not exists (select 1 from public.tasks t where f.id = any(t.images))
+      and not exists (select 1 from public.ideas i where f.id = any(i.images) or f.id = any(i.attachments))`;
+  if (ok.length !== new Set(added).size) throw new HttpError(400, `One of the ${kind === 'pdf' ? 'PDFs' : 'images'} could not be found. Add it again.`);
+}
+
+export async function createIdea(me: Member, raw: unknown) {
+  const v = IdeaInput.parse(raw ?? {});
+  await checkIdeaFiles(v.img ?? [], [], 'image');
+  await checkIdeaFiles(v.att ?? [], [], 'pdf');
+  const [r] = await sql`insert into public.ideas (title, body, status, tag, images, attachments, author_id, updated_by)
+    values (${v.t ?? ''}, ${v.body ?? ''}, ${v.s ?? 'new'}, ${v.tag ?? ''}, ${v.img ?? []}, ${v.att ?? []}, ${me.id}, ${me.id}) returning id`;
+  if (v.t) await logActivity(me.id, 'shared', 'idea', r.id, { title: v.t });
+  return ideaOut((await ideaRows({ id: r.id }))[0]);
+}
+
+async function findIdea(id: string) {
+  if (!z.string().uuid().safeParse(id).success) throw new HttpError(404, 'Idea not found.');
+  const [cur] = await ideaRows({ id });
+  if (!cur) throw new HttpError(404, 'Idea not found.');
+  return ideaOut(cur);
+}
+
+/** Anyone on the team can add to an idea: it's a shared board. */
+export async function updateIdea(me: Member, id: string, raw: unknown) {
+  const cur = await findIdea(id);
+  const v = IdeaInput.parse(raw ?? {});
+  const curAtt = cur.att.map((a: any) => a.id as string);
+  if (v.img) await checkIdeaFiles(v.img, cur.img, 'image');
+  if (v.att) await checkIdeaFiles(v.att, curAtt, 'pdf');
+  const next = { t: v.t ?? cur.t, body: v.body ?? cur.body, s: v.s ?? cur.s, tag: v.tag ?? cur.tag, img: v.img ?? cur.img, att: v.att ?? curAtt };
+  await sql`update public.ideas set title = ${next.t}, body = ${next.body}, status = ${next.s}, tag = ${next.tag},
+      images = ${next.img}, attachments = ${next.att}, updated_by = ${me.id} where id = ${id}`;
+  const gone = [...cur.img.filter((x) => !next.img.includes(x)), ...curAtt.filter((x) => !next.att.includes(x))];
+  if (gone.length) await sql`delete from public.files where id = any(${gone}::uuid[])`;
+  if (!cur.t && next.t) await logActivity(me.id, 'shared', 'idea', id, { title: next.t });
+  else if (v.s && v.s !== cur.s) await logActivity(me.id, 'moved', 'idea', id, { title: next.t, status: v.s });
+  return ideaOut((await ideaRows({ id }))[0]);
+}
+
+/** Adds or takes back your upvote. */
+export async function voteIdea(me: Member, id: string) {
+  await findIdea(id);
+  const [r] = await sql`update public.ideas set votes = case when ${me.id}::uuid = any(votes) then array_remove(votes, ${me.id}::uuid) else array_append(votes, ${me.id}::uuid) end
+    where id = ${id} returning votes`;
+  return { votes: (r.votes as string[]).map(String) };
+}
+
+/** Whoever shared an idea, or an editor or admin, can delete it. Its images and PDFs go with it. */
+export async function deleteIdea(me: Member, id: string) {
+  const cur = await findIdea(id);
+  if (cur.by && cur.by !== me.id && !canAct(me, 'editor')) throw new HttpError(403, 'Only the person who shared this idea, or an editor or admin, can delete it.');
+  await sql`delete from public.ideas where id = ${id}`;
+  const files = [...cur.img, ...cur.att.map((a: any) => a.id as string)];
+  if (files.length) await sql`delete from public.files where id = any(${files}::uuid[])`;
+  if (cur.t) await logActivity(me.id, 'deleted', 'idea', id, { title: cur.t });
+}
+
+/** A PDF for an idea. */
+export async function saveIdeaPdf(me: Member, f: Upload) {
+  const t = sniff(f.name, f.bytes);
+  if (!t || t.kind !== 'pdf') throw new HttpError(415, 'Attachments must be PDF files.');
+  return { id: await saveFile(me, { ...f, mime: t.mime }), name: f.name.slice(0, 200), size: f.bytes.length };
+}
+
 /* ---------------- analytics ---------------- */
 
 export async function analyticsSummary(days: number) {
@@ -628,7 +739,7 @@ export async function recordEvent(raw: unknown, country: string | null) {
 /* ---------------- everything the workspace needs on load ---------------- */
 
 export async function loadState(me: Member) {
-  const [team, projects, tasks, site, settings, leads, checkins, inbox, activity, pages, docs, money] = await Promise.all([
+  const [team, projects, tasks, site, settings, leads, checkins, inbox, activity, pages, docs, money, ideas] = await Promise.all([
     listTeam(),
     sql`select id, name, color, status, target_date, created_by from public.projects where status <> 'archived' order by created_at`,
     listTasks(),
@@ -641,6 +752,7 @@ export async function loadState(me: Member) {
     listPages(),
     sql`select d.id, d.title, d.category, d.body, d.format, d.file_id, d.file_name, d.file_size, d.updated_at, d.author_id from public.docs d order by d.updated_at desc`,
     listMoney(),
+    listIdeas(),
   ]);
-  return { me, team, projects, tasks, site, settings, leads, checkins, inbox, activity, pages, docs, money, moneyCategories: MONEY_CATEGORIES, today: new Date().toISOString().slice(0, 10) };
+  return { me, team, projects, tasks, site, settings, leads, checkins, inbox, activity, pages, docs, money, ideas, moneyCategories: MONEY_CATEGORIES, today: new Date().toISOString().slice(0, 10) };
 }

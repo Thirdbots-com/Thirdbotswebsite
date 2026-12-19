@@ -44,6 +44,11 @@ const routes: RouteDef[] = [
   ['PATCH', 'docs/:id', 'member', ({ me, body, params }) => D.updateDoc(me, params[0], body)],
   ['DELETE', 'docs/:id', 'member', ({ me, params }) => D.deleteDoc(me, params[0])],
 
+  ['POST', 'ideas', 'member', ({ me, body }) => D.createIdea(me, body)],
+  ['PATCH', 'ideas/:id', 'member', ({ me, body, params }) => D.updateIdea(me, params[0], body)],
+  ['POST', 'ideas/:id/vote', 'member', ({ me, params }) => D.voteIdea(me, params[0])],
+  ['DELETE', 'ideas/:id', 'member', ({ me, params }) => D.deleteIdea(me, params[0])],
+
   ['POST', 'money', 'member', ({ me, body }) => D.createMoney(me, body)],
   ['PUT', 'money/:id', 'member', ({ me, body, params }) => D.updateMoney(me, params[0], body)],
   ['DELETE', 'money/:id', 'member', ({ me, params }) => D.deleteMoney(me, params[0])],
