@@ -1,11 +1,14 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Thirdbots Workspace',
   description: 'The Thirdbots team workspace.',
   robots: { index: false, follow: false },
+  appleWebApp: { capable: true, title: 'Thirdbots', statusBarStyle: 'default' },
 };
+
+export const viewport: Viewport = { themeColor: '#f6f4ef' };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (

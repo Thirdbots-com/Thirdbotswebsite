@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.thirdbots.workspace",
+      "sha256_cert_fingerprints": ["EE:CF:17:83:0D:69:E9:F5:7E:D4:C1:A1:EF:ED:38:53:54:79:EF:89:9D:64:0A:02:67:97:BC:E7:9A:51:AA:B8"]
+    }
+  }
+]
