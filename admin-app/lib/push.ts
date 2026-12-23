@@ -43,11 +43,22 @@ export async function pushKey() {
   return { key: (await keys()).publicKey };
 }
 
-/** Registers this device. If someone else used it before, it now belongs to the person signed in. */
+/** Registers this device and returns what it is told about. If someone else used it before, it now belongs to the person signed in, and their choices are cleared. */
 export async function subscribe(me: Member, raw: unknown) {
   const v = Subscription.parse(raw);
-  await sql`insert into public.push_subscriptions (endpoint, member_id, p256dh, auth) values (${v.endpoint}, ${me.id}, ${v.keys.p256dh}, ${v.keys.auth})
-    on conflict (endpoint) do update set member_id = excluded.member_id, p256dh = excluded.p256dh, auth = excluded.auth`;
+  const [r] = await sql`insert into public.push_subscriptions as s (endpoint, member_id, p256dh, auth) values (${v.endpoint}, ${me.id}, ${v.keys.p256dh}, ${v.keys.auth})
+    on conflict (endpoint) do update set member_id = excluded.member_id, p256dh = excluded.p256dh, auth = excluded.auth,
+      tasks = s.tasks or s.member_id <> excluded.member_id, chat = s.chat or s.member_id <> excluded.member_id
+    returning tasks, chat`;
+  return { tasks: r.tasks as boolean, chat: r.chat as boolean };
+}
+
+/** Chooses what this device is told about. */
+export async function choosePush(me: Member, raw: unknown) {
+  const v = z.object({ endpoint: Endpoint, tasks: z.boolean(), chat: z.boolean() }).parse(raw);
+  const [r] = await sql`update public.push_subscriptions set tasks = ${v.tasks}, chat = ${v.chat} where endpoint = ${v.endpoint} and member_id = ${me.id} returning tasks, chat`;
+  if (!r) throw new HttpError(404, 'Notifications are off for this device. Turn them on again.');
+  return { tasks: r.tasks as boolean, chat: r.chat as boolean };
 }
 
 export async function unsubscribe(me: Member, raw: unknown) {
@@ -55,10 +66,12 @@ export async function unsubscribe(me: Member, raw: unknown) {
   await sql`delete from public.push_subscriptions where endpoint = ${endpoint} and member_id = ${me.id}`;
 }
 
-/** Sends to every device of one active team member. Returns how many accepted it. Devices that are gone are forgotten. */
+/** Sends to the devices of one active team member that want this kind of alert, going by its tag. Returns how many accepted it. Devices that are gone are forgotten. */
 export async function sendPush(memberId: string, alert: Alert) {
+  const chat = alert.tag === 'chat', task = alert.tag.startsWith('task-');
   const devices = await sql`select s.endpoint, s.p256dh, s.auth from public.push_subscriptions s
-    join public.team_members m on m.id = s.member_id where s.member_id = ${memberId} and m.active`;
+    join public.team_members m on m.id = s.member_id where s.member_id = ${memberId} and m.active
+      and (s.chat or not ${chat}::boolean) and (s.tasks or not ${task}::boolean)`;
   if (!devices.length) return 0;
   const vapidDetails = { subject: 'https://team.thirdbots.com', ...(await keys()) };
   const sent = await Promise.all(devices.map(async (d) => {
@@ -81,6 +94,6 @@ export function pushLater(memberId: string, alert: Alert) {
 }
 
 export async function sendTest(me: Member) {
-  const n = await sendPush(me.id, { title: 'Notifications are on', body: 'New tasks and chat messages will show up like this.', url: '/#inbox', tag: 'test' });
+  const n = await sendPush(me.id, { title: 'Notifications are on', body: 'Your notifications will show up like this.', url: '/#inbox', tag: 'test' });
   if (!n) throw new HttpError(502, 'The test could not be delivered. Turn notifications off and on again.');
 }

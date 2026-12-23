@@ -54,6 +54,7 @@ const routes: RouteDef[] = [
 
   ['GET', 'push', 'member', () => P.pushKey()],
   ['POST', 'push', 'member', ({ me, body }) => P.subscribe(me, body)],
+  ['POST', 'push/choose', 'member', ({ me, body }) => P.choosePush(me, body)],
   ['POST', 'push/off', 'member', ({ me, body }) => P.unsubscribe(me, body)],
   ['POST', 'push/test', 'member', ({ me }) => P.sendTest(me)],
 

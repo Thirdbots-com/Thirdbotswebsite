@@ -116,8 +116,10 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); inst.event = 
 addEventListener('appinstalled', () => { inst.event = null; hold('tb-app-later', true); drawInstall(); drawPush(); toast('Thirdbots is installed. Open it from its icon.') });
 
 /* ---------- Notifications on this device ---------- */
-/* push.state: checking, off, on, blocked (in browser settings), install (iPhone: add to Home Screen first), none (not supported). */
-const push = { state: 'checking', reg: null, busy: false };
+/* push.state: checking, off, on, blocked (in browser settings), install (iPhone: add to Home Screen first), none (not supported).
+   push.pick: what this device is told about. */
+const push = { state: 'checking', reg: null, busy: false, pick: { tasks: true, chat: true } };
+const PICKS = [['tasks', 'Tasks', 'When a task is assigned to you or gets a voice note'], ['chat', 'Chat', 'When someone writes in Team chat or replies to you']];
 const b64bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 async function initPush() {
   try {
@@ -127,7 +129,7 @@ async function initPush() {
       push.reg = await navigator.serviceWorker.ready;
       const sub = await push.reg.pushManager.getSubscription();
       push.state = Notification.permission === 'denied' ? 'blocked' : sub && Notification.permission === 'granted' ? 'on' : 'off';
-      if (push.state === 'on') await api('POST', 'push', sub.toJSON()); // keeps this device tied to whoever is signed in
+      if (push.state === 'on') push.pick = await api('POST', 'push', sub.toJSON()); // keeps this device tied to whoever is signed in
     }
   } catch (e) { console.error(e); push.state = push.reg ? 'off' : 'none' }
   drawPush();
@@ -139,8 +141,8 @@ async function pushOn() {
     if (ok !== 'granted') { push.state = ok === 'denied' ? 'blocked' : 'off'; return }
     const { key } = await api('GET', 'push');
     const sub = await push.reg.pushManager.getSubscription() || await push.reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64bytes(key) });
-    await api('POST', 'push', sub.toJSON());
-    push.state = 'on'; toast('Notifications are on for this device');
+    push.pick = await api('POST', 'push', sub.toJSON());
+    push.state = 'on'; toast($('#pushbox')?.dataset.at === 'inbox' ? 'Notifications are on for this device' : 'Notifications are on. Choose tasks or chat in Inbox.');
   } catch (e) { push.state = 'off'; fail(e) } finally { push.busy = false; drawPush() }
 }
 /* Takes this device off the list. Also runs at sign-out, so a shared computer doesn't keep getting someone's tasks. */
@@ -149,19 +151,29 @@ async function pushOff() {
   if (sub) { await api('POST', 'push/off', { endpoint: sub.endpoint }); await sub.unsubscribe() }
   push.state = 'off';
 }
+/* Switches tasks or chat on or off for this device. With both off, the device comes off the list. */
+async function pushPick(k) {
+  if (push.busy) return; const was = push.pick, next = { ...was, [k]: !was[k] }, name = PICKS.find(p => p[0] === k)[1];
+  push.busy = true; push.pick = next; drawPush();
+  try {
+    if (!next.tasks && !next.chat) { await pushOff(); push.pick = { tasks: true, chat: true }; toast('Notifications are off for this device') }
+    else { const sub = await push.reg.pushManager.getSubscription(); push.pick = await api('POST', 'push/choose', { endpoint: sub?.endpoint, ...next }); toast(`${name} notifications are ${next[k] ? 'on' : 'off'} for this device`) }
+  } catch (e) { push.pick = was; fail(e) } finally { push.busy = false; drawPush(); ($(`[data-pk="${k}"]`) || $('#pon'))?.focus() }
+}
 const pushLater = () => { try { return localStorage.getItem('tb-push-later') === '1' } catch (_) { return false } };
 function drawPush() {
   const box = $('#pushbox'); if (!box) return;
   const home = box.dataset.at !== 'inbox', s = push.state;
   if (s === 'checking' || (home && (s !== 'off' || pushLater())) || $('#appbox')?.childElementCount) { /* one card at a time */ box.innerHTML = ''; return }
   const [title, text] = {
-    off: ['Get notified about tasks and chat', 'When someone assigns you a task or writes in Team chat, this device shows a notification, even when the workspace is closed.'],
-    on: ['Notifications are on for this device', 'You get a notification when someone assigns you a task or writes in Team chat, even when the workspace is closed.'],
+    off: ['Get notified about tasks and chat', 'This device can tell you about new tasks, chat messages or both, even when the workspace is closed.'],
+    on: ['Notifications are on for this device', 'Choose what this device tells you about. Your other devices keep their own choices.'],
     blocked: ['Notifications are blocked on this device', 'Allow notifications for team.thirdbots.com in your browser settings, then reload this page.'],
     install: ['Add the workspace to your Home Screen first', 'On iPhone and iPad: tap Share, then Add to Home Screen. Open Thirdbots from there and turn notifications on.'],
     none: ['This browser can’t show notifications', 'Open the workspace in Chrome or Edge to turn them on.'],
   }[s];
-  box.innerHTML = `<div class="card pushc"><span class="av lg" style="background:var(--ink)">${I('bell')}</span><span class="t"><b>${title}</b><small>${text}</small></span><span class="pa">${s === 'off' ? `${home ? '<button class="btn ghost sm" type="button" id="plater">Not now</button>' : ''}<button class="btn sm ink" type="button" id="pon" ${push.busy ? 'disabled' : ''}>${push.busy ? 'Turning on…' : 'Turn on'}</button>` : s === 'on' ? '<button class="btn sm" type="button" id="ptest">Send a test</button><button class="btn ghost sm" type="button" id="poff">Turn off</button>' : ''}</span></div>`;
+  box.innerHTML = `<div class="card pushc"><span class="av lg" style="background:var(--ink)">${I('bell')}</span><span class="t"><b>${title}</b><small>${text}</small></span><span class="pa">${s === 'off' ? `${home ? '<button class="btn ghost sm" type="button" id="plater">Not now</button>' : ''}<button class="btn sm ink" type="button" id="pon" ${push.busy ? 'disabled' : ''}>${push.busy ? 'Turning on…' : 'Turn on'}</button>` : s === 'on' ? '<button class="btn sm" type="button" id="ptest">Send a test</button><button class="btn ghost sm" type="button" id="poff">Turn off</button>' : ''}</span>${s === 'on' ? `<div class="pks">${PICKS.map(([k, n, d]) => `<button type="button" class="pkr" role="switch" aria-checked="${push.pick[k]}" data-pk="${k}"><span class="t"><b>${n}</b><small>${d}</small></span><i class="sw"></i></button>`).join('')}</div>` : ''}</div>`;
+  $$('[data-pk]', box).forEach(b => b.onclick = () => pushPick(b.dataset.pk));
   const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn };
   on('#pon', pushOn);
   on('#plater', () => { try { localStorage.setItem('tb-push-later', '1') } catch (_) { /* asks again next time */ } drawPush(); toast('You can turn them on later in Inbox') });
@@ -256,7 +268,7 @@ async function olderChat() {
 }
 async function checkUnread() {
   const r = await api('GET', 'chat/unread'); if (onChat()) return;
-  if (tc.unread !== null && r.unread > tc.unread) toast(`New chat message from ${PEOPLE[r.by]?.name || 'the team'}`);
+  if (tc.unread !== null && r.unread > tc.unread && !(push.state === 'on' && !push.pick.chat)) toast(`New chat message from ${PEOPLE[r.by]?.name || 'the team'}`);
   tc.unread = r.unread; counts();
 }
 let tick = 0;

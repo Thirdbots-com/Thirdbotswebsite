@@ -358,7 +358,14 @@ aside.sb{position:fixed;left:0;top:0;bottom:0;width:260px;z-index:80;transform:t
 .pushc .t small{color:var(--mu);font-size:13px;line-height:1.4}
 .pushc .pa{display:flex;gap:8px;flex:none}
 .pushc .pa:empty{display:none}
-@media (max-width:640px){.pushc{flex-wrap:wrap}.pushc .t{flex-basis:calc(100% - 60px)}.pushc .pa{width:100%;justify-content:flex-end}}
+.pushc:has(.pks){flex-wrap:wrap}
+.pks{flex-basis:100%;border-top:1px solid var(--line)}
+.pushc:has(.pks){padding-bottom:4px}
+.pkr{display:flex;align-items:center;gap:14px;width:100%;padding:11px 0;border:0;background:none;text-align:left}
+.pkr+.pkr{border-top:1px solid var(--line)}
+.pkr[aria-checked=true] .sw{background:var(--ink)}
+.pkr[aria-checked=true] .sw:after{transform:translateX(14px)}
+@media (max-width:640px){.pushc{flex-wrap:wrap}.pushc .t{flex-basis:calc(100% - 60px)}.pushc .pkr .t{flex-basis:0}.pushc .pa{width:100%;justify-content:flex-end}}
 
 /* team chat: the messages scroll, the message box stays at the bottom */
 .nv .ct.new:not(:empty){min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#b4532f;color:#fff;font-size:11px;font-weight:500;line-height:18px;text-align:center}
@@ -479,3 +486,9 @@ body:has(.chatv) .toast{bottom:calc(200px + env(safe-area-inset-bottom))}
 .tvn small{color:var(--mu);font-size:12px}
 .tvn .btn.ghost{margin-left:auto}
 #tvadd[hidden]{display:none}
+
+/* nothing-here-yet boxes, and the comment box on a task */
+.empty{padding:22px 16px;text-align:center;color:var(--mu);font-size:13.5px;line-height:1.5}
+.empty b{display:block;color:var(--ink);font-weight:500}
+.cmt-in{display:flex;align-items:center;gap:8px}
+.cmt-in .btn{height:36px;flex:none}
