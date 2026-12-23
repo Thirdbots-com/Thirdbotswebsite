@@ -12,6 +12,7 @@ const MessageInput = z.object({
   kind: z.enum(['message', 'update']).default('message'),
   img: z.array(z.string().uuid()).max(6, 'A message can have up to 6 images.').default([]),
   tasks: z.array(z.number().int().positive().max(2147483647)).max(5, 'A message can link up to 5 tasks.').default([]),
+  reply: z.number().int().positive().max(2147483647).nullable().default(null),
 }).refine((v) => v.body || v.img.length || v.tasks.length, 'Write a message, add an image or link a task.');
 
 type Row = Awaited<ReturnType<typeof sql>>[number];
@@ -23,6 +24,7 @@ const out = (r: Row) => ({
   img: ((r.images as string[] | null) ?? []).map(String),
   task: r.task ? Number(r.task) : null,
   tasks: ((r.linked as { id: number; t: string; s: string; a: string | null }[] | null) ?? []).map((t) => ({ id: t.id, t: t.t, s: STATUS_FROM_DB[t.s] ?? t.s, a: t.a ?? '' })),
+  reply: r.quote as { id: number; by: string; body: string; img: boolean; task: number | null } | null,
   at: r.created_at,
 });
 
@@ -36,7 +38,9 @@ const messageId = (raw: string) => {
 async function chatRows(where: { id?: number; before?: number | null; only?: string | null }, limit: number) {
   return sql`select m.id, m.member_id, m.kind, m.body, m.images, m.created_at, t.number as task,
       (select json_agg(json_build_object('id', l.number, 't', l.title, 's', l.status, 'a', l.assignee_id) order by array_position(m.tasks, l.number::int))
-        from public.tasks l where l.number = any(m.tasks) and l.status <> 'cancelled') as linked
+        from public.tasks l where l.number = any(m.tasks) and l.status <> 'cancelled') as linked,
+      (select json_build_object('id', q.id, 'by', coalesce(q.member_id::text, ''), 'body', left(q.body, 200), 'img', cardinality(q.images) > 0, 'task', q.tasks[1])
+        from public.chat_messages q where q.id = m.reply_to) as quote
     from public.chat_messages m left join public.tasks t on t.number = m.task_number
     where (${where.id ?? null}::int is null or m.id = ${where.id ?? null}) and (${where.before ?? null}::int is null or m.id < ${where.before ?? null})
       and (${where.only ?? null}::text is null or m.kind = ${where.only ?? null})
@@ -85,13 +89,14 @@ export async function sendChat(me: Member, raw: unknown) {
     const found = await sql`select number from public.tasks where number = any(${numbers}::int[])`;
     if (found.length !== numbers.length) throw new HttpError(400, 'One of the linked tasks no longer exists. Remove it and send again.');
   }
-  const [saved] = await sql`insert into public.chat_messages (member_id, kind, body, images, tasks) values (${me.id}, ${v.kind}, ${v.body}, ${v.img}, ${numbers}) returning id`;
+  if (v.reply && !(await sql`select 1 from public.chat_messages where id = ${v.reply}`).length) throw new HttpError(400, 'The message you are replying to was deleted. Remove the reply and send again.');
+  const [saved] = await sql`insert into public.chat_messages (member_id, kind, body, images, tasks, reply_to) values (${me.id}, ${v.kind}, ${v.body}, ${v.img}, ${numbers}, ${v.reply}) returning id`;
   const message = out((await chatRows({ id: saved.id }, 1))[0]);
   const from = me.name || me.email.split('@')[0];
   const text = Array.from(v.body.replace(/\s+/g, ' '));
   const body = text.length > 160 ? text.slice(0, 159).join('') + '…' : text.join('') || (message.tasks.length ? Array.from(`Linked TB-${message.tasks[0].id}: ${message.tasks[0].t}`).slice(0, 160).join('') : v.img.length > 1 ? `Sent ${v.img.length} images` : 'Sent an image');
   const others = await sql`select id from public.team_members where active and id <> ${me.id}`;
-  for (const m of others) pushLater(m.id, { title: v.kind === 'update' ? `${from} posted a work update` : `${from} in Team chat`, body, url: '/#chat', tag: 'chat' });
+  for (const m of others) pushLater(m.id, { title: message.reply?.by === m.id ? `${from} replied to you` : v.kind === 'update' ? `${from} posted a work update` : `${from} in Team chat`, body, url: '/#chat', tag: 'chat' });
   return message;
 }
 

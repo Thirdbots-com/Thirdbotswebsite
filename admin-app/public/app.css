@@ -418,3 +418,17 @@ body:has(.chatv) .toast{bottom:150px}
 .tcpill button:hover{background:var(--hov);color:var(--ink)}
 .tcpill .ic{width:13px;height:13px}
 @media (max-width:640px){#tcq{font-size:16px}#tcr{max-height:170px}}
+
+/* replies in chat */
+.tcq{display:block;width:fit-content;max-width:min(460px,100%);margin:4px 0;padding:4px 12px;border:0;border-left:2px solid var(--mu2);background:var(--hov);text-align:left;font-size:13px;line-height:1.4}
+.tcq:hover{background:var(--sel)}
+.tcq b,.tcq span,.tcre b,.tcre span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tcq b,.tcre b{font-weight:500}
+.tcq span,.tcre span{color:var(--mu)}
+.tcre{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border-left:2px solid var(--ink);background:var(--hov);font-size:13px;line-height:1.4}
+.tcre:empty{display:none}
+.tcre div{flex:1}
+.tcre button{display:grid;place-items:center;width:30px;height:30px;flex:none;padding:0;border:0;border-radius:7px;background:transparent;color:var(--mu)}
+.tcre button:hover{background:var(--sel);color:var(--ink)}
+.tcm.hit{border-radius:9px;animation:tchit 1.8s ease-out}
+@keyframes tchit{0%,40%{background:var(--warnb)}to{background:transparent}}

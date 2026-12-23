@@ -160,7 +160,7 @@ navigator.serviceWorker?.addEventListener('message', async e => {
 
 /* ---------- Team chat ---------- */
 /* tc.list: messages on screen, oldest first. While the page is open it checks for new ones every 5 seconds, or every 30 when it has been quiet. */
-const tc = { list: [], more: false, only: '', kind: 'message', draft: '', img: [], tasks: [], ups: 0, sending: false, unread: null, busyAt: Date.now(), read: 0, run: 0, seen: '', back: null };
+const tc = { list: [], more: false, only: '', kind: 'message', draft: '', img: [], tasks: [], reply: null, ups: 0, sending: false, unread: null, busyAt: Date.now(), read: 0, run: 0, seen: '', back: null };
 const onChat = () => location.hash === '#chat';
 const pageTitle = document.title;
 const chatText = s => esc(s).replace(/(https?:\/\/[^\s<]+?)(?=(?:&quot;|&#39;|&gt;|[.,;:!?)])*(?:\s|$))|\bTB-(\d+)\b/g, (m, url, n) => url ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>` : `<a href="#tasks/${n}">TB-${n}</a>`).replace(/\n/g, '<br>');
@@ -172,18 +172,22 @@ R.chat = () => `<div class="ph"><div><h1>Team chat</h1><p>Talk about work and po
 <div id="pushbox" data-at="chat"></div>
 <div class="card tcw"><div class="tcl" id="tcl" tabindex="0" role="log" aria-label="Messages"></div><button type="button" class="btn sm ink tcn" id="tcn" hidden>${I('down')}New messages</button>
 <form class="tcf" id="tcf"><div class="tct2"><div class="seg">${[['message', 'Message'], ['update', 'Work update']].map(([k, n]) => `<button type="button" class="${tc.kind === k ? 'on' : ''}" data-tck="${k}" aria-pressed="${tc.kind === k}">${n}</button>`).join('')}</div><button type="button" class="btn sm" id="tclb" aria-expanded="false" aria-controls="tcpick">${I('check')}Link task</button></div>
-<div class="tcpick" id="tcpick" hidden></div><div class="tclinks" id="tclinks"></div><div class="timgs" id="tcimg"></div>
+<div class="tcpick" id="tcpick" hidden></div><div class="tcre" id="tcre"></div><div class="tclinks" id="tclinks"></div><div class="timgs" id="tcimg"></div>
 <div class="tci"><button type="button" class="btn ghost" id="tca" aria-label="Add image">${I('img')}</button><input type="file" id="tcfile" accept="image/png,image/jpeg,image/webp" multiple hidden>
 <label class="sr" for="tct">Message</label><textarea id="tct" rows="1" maxlength="4000">${esc(tc.draft)}</textarea><button class="btn ink" type="submit" id="tcs">${I('send')}Send</button></div></form></div>`;
 
 /* A linked task: its number, title, status and who it's for. */
 const taskCard = t => `<button type="button" class="tcard" data-lt="${t.id}"><span class="st ${esc(t.s)}"></span><span class="t"><b>${esc(t.t || 'Untitled')}</b><small>TB-${t.id} · ${esc(stName(t.s))}${t.a && PEOPLE[t.a] ? ' · ' + esc(PEOPLE[t.a].name) : ''}</small></span></button>`;
+/* The message being answered, in one line. */
+const quoteText = q => q.body.replace(/\s+/g, ' ') || (q.task ? 'TB-' + q.task : 'Image');
+const quoteName = q => q.by === ME.id ? 'You' : PEOPLE[q.by]?.name || 'Former member';
 const chatRow = m => { const p = PEOPLE[m.by], up = m.kind === 'update', mine = m.by === ME.id;
   return `<div class="tcm" data-m="${m.id}">${av(m.by)}<div class="tcb"><div><b>${esc(p?.name || 'Former member')}</b> <small>${clock(m.at)}</small>${up ? ` <span class="chip ok">${I('check')}Work update</span>` : ''}</div>
+  ${m.reply ? `<button type="button" class="tcq" data-go="${m.reply.id}" aria-label="Go to the message from ${esc(quoteName(m.reply))}"><b>${esc(quoteName(m.reply))}</b><span>${esc(quoteText(m.reply))}</span></button>` : ''}
   ${m.body ? `<div class="tcx${up ? ' up' : ''}">${chatText(m.body)}</div>` : ''}
   ${m.img.length ? `<div class="timgs">${m.img.map((id, i) => `<div class="timg"><button type="button" class="tv" data-mi="${i}" aria-label="Open image ${i + 1}"><img src="/api/files/${esc(id)}" alt="" loading="lazy"></button></div>`).join('')}</div>` : ''}
   ${m.tasks?.length ? `<div class="tclinks">${m.tasks.map(taskCard).join('')}</div>` : ''}
-  <div class="tca2">${m.task ? `<a href="#tasks/${m.task}">${I('check')}Added to Tasks as TB-${m.task}</a>` : up ? '' : '<button type="button" data-mt>Make a task</button>'}${mine ? '<button type="button" data-md>Delete</button>' : ''}</div></div></div>` };
+  <div class="tca2"><button type="button" data-re>Reply</button>${m.task ? `<a href="#tasks/${m.task}">${I('check')}Added to Tasks as TB-${m.task}</a>` : up ? '' : '<button type="button" data-mt>Make a task</button>'}${mine ? '<button type="button" data-md>Delete</button>' : ''}</div></div></div>` };
 
 /* keep: stay where the reader is. Otherwise it follows new messages when already at the bottom. */
 function drawChat(how) {
@@ -239,8 +243,8 @@ async function sendChat() {
   if (!body && !tc.img.length && !tc.tasks.length) { toast(kind === 'update' ? 'Write what you finished first' : 'Write a message first'); return box.focus() }
   tc.sending = true; $('#tcs').disabled = true; box.readOnly = true;
   try {
-    const m = await api('POST', 'chat', { body, kind, img: tc.img, tasks: tc.tasks });
-    tc.run++; tc.draft = ''; tc.img = []; tc.tasks = []; tc.kind = 'message'; tc.busyAt = Date.now();
+    const m = await api('POST', 'chat', { body, kind, img: tc.img, tasks: tc.tasks, reply: tc.reply?.id ?? null });
+    tc.run++; tc.draft = ''; tc.img = []; tc.tasks = []; tc.reply = null; tc.kind = 'message'; tc.busyAt = Date.now();
     if (!tc.list.some(x => x.id === m.id)) tc.list.push(m);
     if (onChat()) { if (tc.only && kind !== 'update') { tc.only = ''; tc.list = []; tc.seen = '' } go() }
   } catch (e) { fail(e) } finally { tc.sending = false; const b = $('#tcs'); if (b) b.disabled = false; const t = $('#tct'); if (t) { t.readOnly = false; if (onChat()) t.focus() } }
@@ -256,6 +260,23 @@ async function taskFromChat(m, b) {
 }
 async function linkChat(id, task) {
   try { await api('PATCH', 'chat/' + id, { task }); const m = tc.list.find(x => x.id === id); if (m) m.task = task; drawChat() } catch (e) { fail(e) }
+}
+/* The message being answered, shown above the message box. */
+function drawReply() {
+  const box = $('#tcre'); if (!box) return; const q = tc.reply;
+  box.innerHTML = q ? `<div><b>Replying to ${esc(q.by === ME.id ? 'yourself' : quoteName(q))}</b><span>${esc(quoteText(q))}</span></div><button type="button" id="tcrx" aria-label="Cancel reply">${I('x')}</button>` : '';
+  if (q) $('#tcrx').onclick = () => { tc.reply = null; drawReply(); $('#tct').focus() };
+}
+/* Scrolls to a message, loading earlier ones if it isn't on screen yet. */
+async function goToMessage(id) {
+  if (tc.only && !tc.list.some(m => m.id === id)) { tc.only = ''; tc.list = []; tc.more = false; tc.seen = ''; go(); await loadChat('end') }
+  for (let i = 0; i < 40 && onChat() && tc.more && tc.list.length && tc.list[0].id > id; i++) {
+    const r = await api('GET', chatPath(tc.list[0].id)); if (tc.only || !r.messages.length) break;
+    tc.list = [...r.messages.filter(m => m.id < tc.list[0].id), ...tc.list]; tc.more = r.more;
+  }
+  drawChat('older');
+  const row = $(`#tcl [data-m="${id}"]`); if (!row) return toast('That message could not be found');
+  row.scrollIntoView({ block: 'center' }); row.classList.remove('hit'); void row.offsetWidth; row.classList.add('hit');
 }
 /* Tasks picked for the message being written. */
 function drawChatLinks() {
@@ -308,7 +329,7 @@ function addChatImgs(files) {
   list.slice(0, room).forEach(async f => { tc.ups++; drawChatImgs(); try { const r = await upload(await shrinkImg(f), 'chat-image'); tc.img = [...tc.img, r.id] } catch (e) { fail(e) } finally { tc.ups--; drawChatImgs() } });
 }
 A.chat = () => {
-  drawPush(); drawChatImgs(); drawChatLinks();
+  drawPush(); drawChatImgs(); drawChatLinks(); drawReply();
   const box = $('#tct'), log = $('#tcl');
   const grow = () => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight + 2, 160) + 'px' };
   const hint = () => { box.placeholder = tc.kind === 'update' ? 'What did you finish?' : 'Message the team' };
@@ -319,22 +340,28 @@ A.chat = () => {
   $$('[data-tck]').forEach(b => b.onclick = () => { tc.kind = b.dataset.tck; $$('[data-tck]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b) }); hint(); box.focus() });
   box.oninput = () => { tc.draft = box.value; tc.busyAt = Date.now(); grow() };
   // Enter sends on a computer. On a phone it starts a new line, and the Send button sends.
-  box.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); sendChat() } };
+  box.onkeydown = e => { if (e.key === 'Escape' && tc.reply) { tc.reply = null; return drawReply() } if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); sendChat() } };
   box.onpaste = e => { const f = [...(e.clipboardData?.files || [])].filter(x => /^image\//.test(x.type)); if (f.length) { e.preventDefault(); addChatImgs(f) } };
   $('#tcf').onsubmit = e => { e.preventDefault(); sendChat() };
   $('#tclb').onclick = () => pickTask($('#tcpick').hidden);
   $('#tca').onclick = () => $('#tcfile').click();
   $('#tcfile').onchange = e => { addChatImgs(e.target.files); e.target.value = '' };
   $('#tcn').onclick = () => { log.scrollTop = log.scrollHeight; $('#tcn').hidden = true };
-  log.onscroll = () => { if (log.scrollHeight - log.scrollTop - log.clientHeight < 60) $('#tcn').hidden = true };
+  // When the message box grows (a reply, a task, more lines), the newest message stays in view.
+  let atEnd = true;
+  log.onscroll = () => { atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 60; if (atEnd) $('#tcn').hidden = true };
+  new ResizeObserver(() => { if (atEnd) log.scrollTop = log.scrollHeight }).observe(log);
   log.onclick = async e => {
     const link = e.target.closest('[data-lt],a[href^="#tasks/"]');
     if (link) { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); return openFromChat(+(link.dataset.lt || link.getAttribute('href').slice(7))) }
     const row = e.target.closest('[data-m]'), m = row && tc.list.find(x => x.id === +row.dataset.m); if (!m) return;
     const img = e.target.closest('[data-mi]'), mk = e.target.closest('[data-mt]');
+    const to = e.target.closest('[data-go]');
+    if (to) return goToMessage(+to.dataset.go).catch(fail);
+    if (e.target.closest('[data-re]')) { tc.reply = { id: m.id, by: m.by, body: m.body.slice(0, 200), task: m.tasks?.[0]?.id }; drawReply(); return box.focus() }
     if (img) viewImg(m.img, +img.dataset.mi); else if (mk) taskFromChat(m, mk);
     else if (e.target.closest('[data-md]') && confirm('Delete this message for everyone? This can’t be undone.')) {
-      try { await api('DELETE', 'chat/' + m.id); tc.run++; tc.list = tc.list.filter(x => x !== m); drawChat() } catch (er) { fail(er) }
+      try { await api('DELETE', 'chat/' + m.id); tc.run++; tc.list = tc.list.filter(x => x !== m); tc.list.forEach(x => { if (x.reply?.id === m.id) x.reply = null }); if (tc.reply?.id === m.id) { tc.reply = null; drawReply() } drawChat() } catch (er) { fail(er) }
     }
   };
 };
