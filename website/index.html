@@ -396,7 +396,7 @@ body.in-doc main>section{display:none}body.in-doc main>.view.on{display:block}
 </head>
 <body>
 <div id="intro" aria-hidden="true"><div class="ib"></div>
-<svg viewBox="0 0 3803 1527"><defs><filter id="tb-goo" filterUnits="userSpaceOnUse" x="-2500" y="-2500" width="8800" height="6500"><feGaussianBlur stdDeviation="140"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 26 -10"/></filter></defs>
+<svg viewBox="0 0 3803 1527"><defs><filter id="tb-goo" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse" x="-2500" y="-2500" width="8800" height="6500"><feGaussianBlur stdDeviation="140"/><feColorMatrix values="0 0 0 0 .0784  0 0 0 0 .0784  0 0 0 0 .0745  0 0 0 26 -10"/></filter></defs>
 <g class="goo" filter="url(#tb-goo)" fill="currentColor"><circle r="463"/><circle r="463"/><circle r="463"/></g>
 <use class="mk" href="#tb-mark" x="-492" y="-499" width="4792" height="2560" opacity="0"/></svg>
 <div class="skip">Tap to skip</div></div>
@@ -816,9 +816,9 @@ goo.style.transformOrigin='1900px 763px';
 let done=false;
 const finish=()=>{if(done)return;done=true;
  anims.forEach(a=>a.finish());spin.finish();
- // swap the liquid dots for the exact logo
- mk.animate([{opacity:0},{opacity:1}],{duration:220,fill:'forwards'});
- goo.animate([{opacity:1},{opacity:0}],{duration:220,fill:'forwards'});
+ // the exact logo appears on top first, then the liquid dots go, so the black never turns grey
+ mk.animate([{opacity:0},{opacity:1}],{duration:120,fill:'forwards'});
+ goo.animate([{opacity:1},{opacity:0}],{duration:120,delay:120,fill:'forwards'});
  setTimeout(fly,260)};
 const fly=()=>{
  const a=svg.getBoundingClientRect(),b=navMark.getBoundingClientRect();
