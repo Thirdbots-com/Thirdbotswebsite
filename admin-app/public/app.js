@@ -186,7 +186,7 @@ navigator.serviceWorker?.addEventListener('message', async e => {
 
 /* ---------- Team chat ---------- */
 /* tc.list: messages on screen, oldest first. While the page is open it checks for new ones every 5 seconds, or every 30 when it has been quiet. */
-const tc = { list: [], more: false, only: '', kind: 'message', draft: '', img: [], tasks: [], reply: null, voice: null, rec: null, ups: 0, sending: false, unread: null, busyAt: Date.now(), read: 0, run: 0, seen: '', back: null };
+const tc = { list: [], more: false, only: '', kind: 'message', draft: '', img: [], tasks: [], reply: null, voice: null, ups: 0, sending: false, unread: null, busyAt: Date.now(), read: 0, run: 0, seen: '', back: null };
 const onChat = () => location.hash === '#chat';
 const pageTitle = document.title;
 const chatText = s => esc(s).replace(/(https?:\/\/[^\s<]+?)(?=(?:&quot;|&#39;|&gt;|[.,;:!?)])*(?:\s|$))|\bTB-(\d+)\b/g, (m, url, n) => url ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>` : `<a href="#tasks/${n}">TB-${n}</a>`).replace(/\n/g, '<br>');
@@ -265,9 +265,9 @@ setInterval(() => { tick++; if (!S || document.hidden) return; if (tick % 6 === 
 document.addEventListener('visibilitychange', () => { if (S && !document.hidden) { tc.busyAt = Date.now(); chatCheck() } });
 
 async function sendChat() {
-  if (tc.rec) { // Send while recording: finish the recording, then send it
-    if (!tc.rec.r || tc.rec.sending) return;
-    tc.rec.sending = true; await stopRec(); if (!tc.voice) return;
+  if (vr.rec) { // Send while recording: finish the recording, then send it
+    if (!vr.rec.r || vr.rec.sending) return;
+    vr.rec.sending = true; await stopRec(); if (!tc.voice) return;
   }
   const box = $('#tct'), body = tc.draft.trim(), kind = tc.kind; if (tc.sending) return;
   if (tc.ups) return toast('Wait for the image to finish uploading');
@@ -285,9 +285,9 @@ async function sendChat() {
 async function taskFromChat(m, b) {
   b.disabled = true;
   try {
-    const { img } = m.img.length ? await api('POST', `chat/${m.id}/copy-images`) : { img: [] };
+    const { img, voice } = m.img.length || m.voice ? await api('POST', `chat/${m.id}/copy-images`) : { img: [], voice: [] };
     const [line, ...rest] = (m.body || (m.voice ? 'From a voice note in Team chat' : 'From an image in Team chat')).split('\n'), long = line.length > 120;
-    openTask(null, { id: null, t: long ? line.slice(0, 119) + '…' : line, s: 'todo', p: 2, a: '', d: '', l: '', pj: '', desc: long || rest.length ? m.body : '', img, chat: m.id });
+    openTask(null, { id: null, t: long ? line.slice(0, 119) + '…' : line, s: 'todo', p: 2, a: '', d: '', l: '', pj: '', desc: long || rest.length ? m.body : '', img, voice, chat: m.id });
   } catch (e) { fail(e) } finally { b.disabled = false }
 }
 async function linkChat(id, task) {
@@ -368,23 +368,25 @@ function paintVoice() {
 vp.a.addEventListener('ended', () => { vp.a.currentTime = 0; paintVoice() });
 function loadVoice(key) { if (vp.key !== key) { vp.a.pause(); vp.key = key; vp.a.src = key === 'draft' ? tc.voice.url : '/api/files/' + key } }
 function playVoice(key) {
-  if (tc.rec) return toast('Finish recording first');
+  if (vr.rec) return toast('Finish recording first');
   loadVoice(key);
   if (vp.a.paused) vp.a.play().catch(e => { if (e.name === 'AbortError') return; console.error(e); vp.key = ''; paintVoice(); toast('This voice note could not be played') }); else vp.a.pause();
 }
 document.addEventListener('click', e => { const b = e.target.closest('.tcvp'); if (b) playVoice(b.closest('.tcv').dataset.v) });
 document.addEventListener('input', e => { const el = e.target.closest('.tcv'); if (el) { const to = e.target.value / 100; loadVoice(el.dataset.v); vp.a.currentTime = to * voiceLen(el); paintVoice() } });
-function dropVoice() { const v = tc.voice; if (!v) return; if (vp.key === 'draft') { vp.a.pause(); vp.a.removeAttribute('src'); vp.key = '' } URL.revokeObjectURL(v.url); tc.voice = null; drawVoice() }
+function unloadVoice(key) { if (vp.key === key) { vp.a.pause(); vp.a.removeAttribute('src'); vp.key = '' } }
+function dropVoice() { const v = tc.voice; if (!v) return; unloadVoice('draft'); URL.revokeObjectURL(v.url); tc.voice = null; drawVoice() }
 
-/* tc.rec: the recording in progress. tc.voice: a finished one waiting to be sent. */
-async function startRec() {
-  if (tc.rec || tc.sending) return;
-  if (tc.voice) return toast('Send or remove this voice note first');
+/* The recorder, shared by chat and tasks. vr.rec: the recording in progress. rec.to: who asked for it, with draw() to show it and keep(blob, secs) to take the result. */
+const vr = { rec: null };
+const chatMic = { draw: () => drawVoice(), keep: (blob, secs) => { tc.voice = { blob, url: URL.createObjectURL(blob), secs } } };
+async function startRec(to) {
+  if (vr.rec) return;
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('This browser can’t record voice notes');
-  vp.a.pause(); const rec = tc.rec = { parts: [], size: 0, bars: [] }; drawVoice();
+  vp.a.pause(); const rec = vr.rec = { to, parts: [], size: 0, bars: [] }; to.draw();
   try {
     rec.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    if (tc.rec !== rec) return rec.stream.getTracks().forEach(t => t.stop()); // cancelled while the browser was asking
+    if (vr.rec !== rec) return rec.stream.getTracks().forEach(t => t.stop()); // cancelled while the browser was asking
     // MP4 first: every phone and computer can play it.
     const type = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t));
     rec.r = new MediaRecorder(rec.stream, { ...(type && { mimeType: type }), audioBitsPerSecond: 64000 });
@@ -392,7 +394,7 @@ async function startRec() {
     rec.done = new Promise(ok => { rec.r.onstop = () => { endRec(rec); ok() } });
     rec.r.start(1000); rec.t0 = performance.now();
   } catch (e) {
-    console.error(e); rec.stream?.getTracks().forEach(t => t.stop()); if (tc.rec !== rec) return; tc.rec = null; drawVoice();
+    console.error(e); rec.stream?.getTracks().forEach(t => t.stop()); if (vr.rec !== rec) return; vr.rec = null; to.draw();
     return toast(e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this site, then try again.' : e.name === 'NotFoundError' ? 'No microphone was found on this device' : 'The microphone could not be started. Try again.');
   }
   let level = () => 0;
@@ -401,26 +403,28 @@ async function startRec() {
     rec.ctx.createMediaStreamSource(rec.stream).connect(an); level = () => { an.getByteTimeDomainData(d); return Math.min(1, Math.max(...d.map(x => Math.abs(x - 128))) / 50) };
   } catch (e) { console.error(e) } // only the moving bars need this
   rec.tick = setInterval(() => { rec.bars = [...rec.bars, level()].slice(-32); if ((performance.now() - rec.t0) / 1000 >= VOICE_MAX) { stopRec(); toast('Voice notes can be up to 5 minutes') } else drawRec() }, 100);
-  drawVoice();
+  to.draw();
 }
-function stopRec() { const rec = tc.rec; if (!rec) return; if (!rec.r) { tc.rec = null; return drawVoice() } if (rec.r.state !== 'inactive') { rec.secs = (performance.now() - rec.t0) / 1000; rec.r.stop() } return rec.done }
+function stopRec() { const rec = vr.rec; if (!rec) return; if (!rec.r) { vr.rec = null; return rec.to.draw() } if (rec.r.state !== 'inactive') { rec.secs = (performance.now() - rec.t0) / 1000; rec.r.stop() } return rec.done }
 function endRec(rec) {
-  clearInterval(rec.tick); rec.stream.getTracks().forEach(t => t.stop()); rec.ctx?.close().catch(() => {}); if (tc.rec === rec) tc.rec = null;
+  clearInterval(rec.tick); rec.stream.getTracks().forEach(t => t.stop()); rec.ctx?.close().catch(() => {}); if (vr.rec === rec) vr.rec = null;
   const secs = rec.secs ?? (performance.now() - rec.t0) / 1000; // no secs: the phone or browser ended it, for example for a call
-  if (!rec.drop) { if (secs < 1 || !rec.size) toast('That was too short. Record for at least a second.'); else { const blob = new Blob(rec.parts, { type: rec.r.mimeType.split(';')[0] }); tc.voice = { blob, url: URL.createObjectURL(blob), secs: Math.max(1, Math.round(secs)) } } }
-  drawVoice();
+  if (!rec.drop) { if (secs < 1 || !rec.size) toast('That was too short. Record for at least a second.'); else rec.to.keep(new Blob(rec.parts, { type: rec.r.mimeType.split(';')[0] }), Math.max(1, Math.round(secs))) }
+  rec.to.draw();
 }
 function drawRec() {
-  const t = $('#tcrt'); if (!t || !tc.rec) return; t.textContent = mmss(Math.floor((performance.now() - tc.rec.t0) / 1000));
-  $$('#tcrb i').forEach((x, i, all) => { x.style.height = 3 + 21 * (tc.rec.bars[tc.rec.bars.length - all.length + i] || 0) + 'px' });
+  const t = $('.tcrt'); if (!t || !vr.rec) return; t.textContent = mmss(Math.floor((performance.now() - vr.rec.t0) / 1000));
+  $$('.tcrb i').forEach((x, i, all) => { x.style.height = 3 + 21 * (vr.rec.bars[vr.rec.bars.length - all.length + i] || 0) + 'px' });
 }
+/* The recording row: delete, time, moving bars and Stop. */
+const binBtn = `<button type="button" class="btn ghost sm tcvx" aria-label="Delete voice note">${I('trash')}</button>`;
+const recBar = rec => rec.r ? `${binBtn}<i class="tcdot"></i><span class="tcrt">0:00</span><span class="tcrb" aria-hidden="true">${'<i></i>'.repeat(32)}</span><button type="button" class="btn sm tcstop">${I('stop')}Stop</button>` : '<span class="muted">Allow the microphone to start recording…</span>';
 function drawVoice() {
-  const box = $('#tcvr'); if (!box) return; const rec = tc.rec, mic = $('#tcmic'); mic.disabled = !!rec;
-  const bin = `<button type="button" class="btn ghost sm" id="tcvx" aria-label="Delete voice note">${I('trash')}</button>`;
-  box.innerHTML = rec ? (rec.r ? `${bin}<i class="tcdot"></i><span id="tcrt">0:00</span><span id="tcrb" aria-hidden="true">${'<i></i>'.repeat(32)}</span><button type="button" class="btn sm" id="tcstop">${I('stop')}Stop</button>` : '<span class="muted">Allow the microphone to start recording…</span>') : tc.voice ? bin + voiceBar('draft', tc.voice.secs) : '';
+  const box = $('#tcvr'); if (!box) return; const rec = vr.rec?.to === chatMic ? vr.rec : null; $('#tcmic').disabled = !!rec;
+  box.innerHTML = rec ? recBar(rec) : tc.voice ? binBtn + voiceBar('draft', tc.voice.secs) : '';
   if (rec?.r) drawRec(); paintVoice();
-  const x = $('#tcvx'), st = $('#tcstop'); if (st) st.onclick = stopRec;
-  if (x) x.onclick = () => { if (tc.sending) return; if (tc.rec) { tc.rec.drop = true; stopRec() } else dropVoice(); $('#tcmic').focus() };
+  const x = $('.tcvx', box), st = $('.tcstop', box); if (st) st.onclick = stopRec;
+  if (x) x.onclick = () => { if (tc.sending) return; if (vr.rec) { vr.rec.drop = true; stopRec() } else dropVoice(); $('#tcmic').focus() };
 }
 /* Leaving the chat stops the recording but keeps it, ready to send on coming back. */
 addEventListener('hashchange', () => { if (!onChat()) { stopRec(); vp.a.pause() } });
@@ -453,7 +457,7 @@ A.chat = () => {
   $('#tcf').onsubmit = e => { e.preventDefault(); sendChat() };
   $('#tclb').onclick = () => pickTask($('#tcpick').hidden);
   $('#tca').onclick = () => $('#tcfile').click();
-  $('#tcmic').onclick = startRec;
+  $('#tcmic').onclick = () => tc.sending ? null : tc.voice ? toast('Send or remove this voice note first') : startRec(chatMic);
   $('#tcfile').onchange = e => { addChatImgs(e.target.files); e.target.value = '' };
   $('#tcn').onclick = () => { log.scrollTop = log.scrollHeight; $('#tcn').hidden = true };
   // When the message box grows (a reply, a task, more lines), the newest message stays in view.
@@ -690,7 +694,7 @@ R.tasks = () => `<div class="ph"><div><h1>Tasks</h1><p>Everything the team is wo
 <div class="filt"><button class="btn sm ${ui.mine ? 'ink' : ''}" id="mine">Assigned to me</button><select id="fpj" style="width:auto;height:28px;font-size:12.5px"><option value="">All projects</option>${Object.entries(PJ).map(([k, [n]]) => `<option value="${k}" ${ui.pj === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><span class="muted small hide-s">Drag cards between columns to change their status.</span></div>
 <div id="tw"></div>`;
 const vis = () => S.tasks.filter(t => (!ui.mine || t.a === ME.id) && (!ui.pj || t.pj === ui.pj));
-const card = t => `<button class="tc" type="button" draggable="true" data-task="${t.id}"><span class="id">TB-${t.id}</span><b>${esc(t.t)}</b><span class="meta"><span class="pr p${t.p}" title="Priority"><i></i><i></i><i></i></span>${t.l ? `<span class="chip">${esc(t.l)}</span>` : ''}${t.img?.length ? `<span class="imgn" title="${t.img.length} image${t.img.length === 1 ? '' : 's'}">${I('img')}${t.img.length}</span>` : ''}${t.d ? `<span class="due ${t.d < dd(0) && t.s !== 'done' ? 'late' : ''}">${fmt(t.d)}</span>` : ''}${av(t.a)}</span></button>`;
+const card = t => `<button class="tc" type="button" draggable="true" data-task="${t.id}"><span class="id">TB-${t.id}</span><b>${esc(t.t)}</b><span class="meta"><span class="pr p${t.p}" title="Priority"><i></i><i></i><i></i></span>${t.l ? `<span class="chip">${esc(t.l)}</span>` : ''}${t.img?.length ? `<span class="imgn" title="${t.img.length} image${t.img.length === 1 ? '' : 's'}">${I('img')}${t.img.length}</span>` : ''}${t.voice?.length ? `<span class="imgn" title="${t.voice.length} voice note${t.voice.length === 1 ? '' : 's'}">${I('mic')}${t.voice.length}</span>` : ''}${t.d ? `<span class="due ${t.d < dd(0) && t.s !== 'done' ? 'late' : ''}">${fmt(t.d)}</span>` : ''}${av(t.a)}</span></button>`;
 function drawTasks() {
   const w = $('#tw'); if (!w) return; const v = vis();
   if (!S.tasks.length) { w.innerHTML = `<div class="card">${empty('No tasks yet.', `Press New task, or ask ${AI}: “Add a task for Riya to design the pricing page, due Friday”.`)}</div>`; return }
@@ -705,10 +709,15 @@ function drawTasks() {
 A.tasks = () => { drawTasks(); $$('[data-v]').forEach(b => b.onclick = () => { ui.view = b.dataset.v; go() }); $('#mine').onclick = () => { ui.mine = !ui.mine; go() }; $('#fpj').onchange = e => { ui.pj = e.target.value; go() }; $('#newt').onclick = () => newTask('todo') };
 function newTask(s) { openTask(null, { id: null, t: '', s, p: 2, a: ME.id, d: '', l: '', pj: ui.pj || '', desc: '', img: [] }) }
 
+/* Recordings that are being saved to a task, or could not be. Kept by task number, so closing the panel doesn't lose them. */
+const voiceQ = new Map();
+let peekTask = null;
+
 /* task side panel. A new task is created on the server once it has a title. */
 let creating = null;
 function openTask(id, draft) {
   const t = draft || S.tasks.find(x => x.id == id); if (!t) { if (id) toast(`TB-${id} was not found`); return }
+  stopRec(); peekTask = t; t.voice = t.voice || [];
   const opt = (pairs, cur) => pairs.map(([k, n]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
   $('#peek').classList.remove('wide');
   $('#peek').innerHTML = `<div class="ph2">${t.id ? 'TB-' + t.id : 'New task'}${PJ[t.pj] ? `<span>·</span>${esc(PJ[t.pj][0])}` : ''}${t.id ? `<button class="btn ghost sm" style="margin-left:auto" id="pdel">${I('trash')}Delete</button>` : '<span style="margin-left:auto"></span>'}<button class="btn ghost sm" id="px" aria-label="Close">${I('x')}</button></div>
@@ -721,6 +730,7 @@ function openTask(id, draft) {
   <span>Label</span><input type="text" data-p="l" maxlength="40" value="${esc(t.l)}" placeholder="e.g. Design"></div>
   <label class="f">Description<textarea data-p="desc" placeholder="Add details, links or a checklist">${esc(t.desc)}</textarea></label>
   <div class="f"><span class="muted small">Images</span><div class="timgs" id="timgs"></div><input type="file" id="timf" accept="image/png,image/jpeg,image/webp" multiple hidden></div>
+  <div class="f"><span class="muted small">Voice notes</span><div id="tvl"></div><div class="tcvr" id="tvr"></div><button type="button" class="btn sm" id="tvadd">${I('mic')}Record a voice note</button></div>
   <div id="pcm">${t.id ? '<p class="muted small">Loading comments…</p>' : '<div style="display:flex;gap:8px;justify-content:flex-end;align-items:center"><span class="muted small" style="margin-right:auto">Comments open after the task is created.</span><button type="button" class="btn" id="pcancel">Cancel</button><button type="button" class="btn ink" id="pcreate">' + I('plus') + 'Create task</button></div>'}</div></div>`;
   const dirtyFields = new Set();
   const save = field => { if (!t.id) return; if (field) dirtyFields.add(field); later('task-' + (t.id || 'new'), async () => {
@@ -730,8 +740,8 @@ function openTask(id, draft) {
       try { const r = await creating; Object.assign(t, r); S.tasks.push(t); $('.ph2').firstChild.textContent = 'TB-' + t.id; loadComments(t); counts() } finally { creating = null }
     } else { const patch = {}; dirtyFields.forEach(k => patch[k] = t[k]); dirtyFields.clear(); await api('PATCH', 'tasks/' + t.id, patch) }
   }, field === 'desc' || field === 't' || !t.id ? 800 : 10) };
-  const close = async () => { await flush('task-' + (t.id || 'new')); if (creating) await creating.catch(() => {}); $('#peek').classList.remove('on'); $('#scrim').classList.remove('on'); if (location.hash.startsWith('#tasks/')) history.replaceState(null, '', '#tasks'); if (location.hash.startsWith('#tasks')) drawTasks(); else go(); counts() };
-  const discard = () => !t.id && (t.t.trim() || t.desc.trim() || (t.img || []).length) ? confirm('Discard this new task? It has not been created yet.') : true;
+  const close = async () => { if (!t.id && vr.rec?.to === taskMic) vr.rec.drop = true; stopRec(); vp.a.pause(); await flush('task-' + (t.id || 'new')); if (creating) await creating.catch(() => {}); $('#peek').classList.remove('on'); $('#scrim').classList.remove('on'); if (location.hash.startsWith('#tasks/')) history.replaceState(null, '', '#tasks'); if (location.hash.startsWith('#tasks')) drawTasks(); else go(); counts() };
+  const discard = () => !t.id && (t.t.trim() || t.desc.trim() || (t.img || []).length || t.voice.length || q.length || vr.rec?.to === taskMic) ? confirm('Discard this new task? It has not been created yet.') : true;
   const closeNew = () => { if (discard()) close() };
   $('#px').onclick = closeNew; $('#scrim').onclick = closeNew;
   t.img = t.img || [];
@@ -755,10 +765,42 @@ function openTask(id, draft) {
   $('#peek').ondragover = e => { if ($('#timgs') && [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault() };
   $('#peek').ondrop = e => { if (!$('#timgs') || !e.dataTransfer?.files?.length) return; e.preventDefault(); addImgs(e.dataTransfer.files) };
   drawImgs();
+  /* Voice notes save as soon as they are recorded. If that fails, the recording stays here to try again. */
+  const q = t.id ? voiceQ.get(t.id) || voiceQ.set(t.id, []).get(t.id) : [], shown = () => peekTask === t && $('#peek').classList.contains('on') && !!$('#tvl');
+  const setVoice = v => { t.voice = v; const cur = t.id && S.tasks.find(x => x.id === t.id); if (cur) cur.voice = v; if (location.hash.startsWith('#tasks')) drawTasks() };
+  const saveVoice = it => { it.err = false; it.p = (async () => {
+    try {
+      it.id = it.id || (await upload(new File([it.blob], 'Voice note', { type: it.blob.type }), 'task-voice')).id;
+      const v = { id: it.id, secs: it.secs }; setVoice(t.id ? (await api('POST', `tasks/${t.id}/voice`, v)).voice : [...t.voice, { ...v, by: ME.id }]);
+      q.splice(q.indexOf(it), 1); if (t.id && !shown()) toast(`Voice note saved to TB-${t.id}`);
+    } catch (e) { it.err = true; console.error(e); toast(shown() ? e.message : `A voice note was not saved. Open TB-${t.id} to try again.`) }
+    drawV();
+  })(); drawV() };
+  const taskMic = { draw: () => drawV(), keep: (blob, secs) => { const it = { blob, secs }; q.push(it); saveVoice(it) } };
+  const drawV = () => {
+    const box = $('#tvl'), rec = vr.rec?.to === taskMic ? vr.rec : null; if (peekTask !== t || !box) return;
+    box.innerHTML = t.voice.map(v => `<div class="tvn">${voiceBar(v.id, v.secs)}<small>${esc(PEOPLE[v.by]?.name || 'Former member')}</small><button type="button" class="btn ghost sm" data-vx="${esc(v.id)}" aria-label="Delete voice note">${I('trash')}</button></div>`).join('')
+      + q.map((it, i) => `<div class="tvn"><span class="muted small">${it.err ? `Voice note (${mmss(it.secs)}) not saved` : 'Saving voice note…'}</span>${it.err ? `<button type="button" class="btn sm" data-vr="${i}">Try again</button><button type="button" class="btn ghost sm" data-vq="${i}" aria-label="Delete voice note">${I('trash')}</button>` : ''}</div>`).join('');
+    const bar = $('#tvr'), add = $('#tvadd'); bar.innerHTML = rec ? recBar(rec) : ''; add.hidden = !!rec || t.voice.length + q.length >= 10;
+    if (rec?.r) { drawRec(); $('.tcstop', bar).onclick = stopRec; $('.tcvx', bar).onclick = () => { rec.drop = true; stopRec() } }
+    paintVoice();
+    $$('[data-vr]', box).forEach(b => b.onclick = () => saveVoice(q[+b.dataset.vr]));
+    $$('[data-vq]', box).forEach(b => b.onclick = () => { q.splice(+b.dataset.vq, 1); drawV() });
+    $$('[data-vx]', box).forEach(b => b.onclick = async () => {
+      const id = b.dataset.vx; if (t.id && !confirm('Delete this voice note from the task? This can’t be undone.')) return; b.disabled = true;
+      try { setVoice(t.id ? (await api('DELETE', `tasks/${t.id}/voice/${id}`)).voice : t.voice.filter(v => v.id !== id)); unloadVoice(id) } catch (e) { fail(e) } drawV();
+    });
+  };
+  $('#tvadd').onclick = () => startRec(taskMic); drawV();
   const create = async () => {
     if (!t.t.trim()) { toast('Give the task a title first'); return $('#ptt').focus() }
     if (creating) return; const b = $('#pcreate'); b.disabled = true; b.textContent = ups.size ? 'Uploading images…' : 'Creating…';
     if (ups.size) { await Promise.all([...ups]); b.textContent = 'Creating…' }
+    if (vr.rec?.to === taskMic || q.length) {
+      b.textContent = 'Saving voice note…'; await stopRec(); await Promise.all(q.map(it => it.p));
+      if (q.length) { b.disabled = false; b.innerHTML = I('plus') + 'Create task'; return toast('A voice note was not saved. Try again or delete it.') }
+      b.textContent = 'Creating…';
+    }
     creating = api('POST', 'tasks', t);
     try { const r = await creating; Object.assign(t, r); S.tasks.push(t); toast(`TB-${t.id} created`); creating = null; if (t.chat) linkChat(t.chat, t.id); close() }
     catch (e) { creating = null; fail(e); b.disabled = false; b.innerHTML = I('plus') + 'Create task' }

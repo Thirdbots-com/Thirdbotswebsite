@@ -465,8 +465,17 @@ body:has(.chatv) .toast{bottom:calc(200px + env(safe-area-inset-bottom))}
 .tcv{display:flex;align-items:center;gap:10px;width:min(320px,100%);margin-top:4px;padding:6px 14px 6px 6px;border:1px solid var(--line2);border-radius:22px;background:#fff}
 .tcvp{display:grid;place-items:center;flex:none;width:34px;height:34px;padding:0;border:0;border-radius:50%;background:var(--ink);color:#fff}
 .tcv input[type=range]{flex:1;width:auto;min-width:0;height:24px;margin:0;padding:0;border:0;background:none;box-shadow:none;accent-color:var(--ink);cursor:pointer}
-.tcvt,#tcrt{min-width:32px;color:var(--mu);font-size:12.5px;font-variant-numeric:tabular-nums;text-align:right}
+.tcvt,.tcrt{min-width:32px;color:var(--mu);font-size:12.5px;font-variant-numeric:tabular-nums;text-align:right}
 .tcdot{flex:none;width:9px;height:9px;border-radius:50%;background:#b4532f;animation:tpulse 1s ease-in-out infinite alternate}
-#tcrb{flex:1;min-width:0;height:26px;display:flex;align-items:center;justify-content:flex-end;gap:3px;overflow:hidden}
-#tcrb i{flex:none;width:3px;height:3px;border-radius:2px;background:var(--ink)}
+.tcrb{flex:1;min-width:0;height:26px;display:flex;align-items:center;justify-content:flex-end;gap:3px;overflow:hidden}
+.tcrb i{flex:none;width:3px;height:3px;border-radius:2px;background:var(--ink)}
 @media (max-width:640px){.tci{gap:4px}#tcs{margin-left:4px}#tcs span{display:none}}
+
+/* voice notes on a task */
+#tvl{display:grid;gap:6px;margin:6px 0 8px}
+#tvl:empty{margin:0 0 6px}
+.tvn{display:flex;align-items:center;gap:8px;min-height:36px}
+.tvn .tcv{margin:0;flex:0 1 320px}
+.tvn small{color:var(--mu);font-size:12px}
+.tvn .btn.ghost{margin-left:auto}
+#tvadd[hidden]{display:none}

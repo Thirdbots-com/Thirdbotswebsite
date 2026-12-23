@@ -89,7 +89,8 @@ export async function sendChat(me: Member, raw: unknown) {
   if (v.voice) {
     // A fresh recording by the sender: deleting the message deletes it.
     const ok = await sql`select f.id from public.files f where f.id = ${v.voice.id} and f.mime like 'audio/%' and f.created_by = ${me.id}
-      and not exists (select 1 from public.chat_messages c where c.voice = f.id)`;
+      and not exists (select 1 from public.chat_messages c where c.voice = f.id)
+      and not exists (select 1 from public.tasks t where t.voice @> jsonb_build_array(jsonb_build_object('id', f.id::text)))`;
     if (!ok.length) throw new HttpError(400, 'The voice note could not be found. Record it again.');
   }
   const numbers = [...new Set(v.tasks)];
@@ -124,10 +125,13 @@ export async function linkChatTask(raw: string, body: unknown) {
   if (!r) throw new HttpError(404, 'Message or task not found.');
 }
 
-/** Copies a message's images for a task, so deleting the message or the task never removes the other's images. */
+/** Copies a message's images and voice note for a task, so deleting the message or the task never removes the other's files. */
 export async function copyChatImages(me: Member, raw: string) {
   const rows = await sql`insert into public.files (name, mime, size, data, created_by)
     select f.name, f.mime, f.size, f.data, ${me.id} from public.files f
     where f.id = any(select unnest(images) from public.chat_messages where id = ${messageId(raw)}) returning id`;
-  return { img: rows.map((r) => String(r.id)) };
+  const [v] = await sql`with src as (select f.name, f.mime, f.size, f.data, m.voice_secs from public.chat_messages m join public.files f on f.id = m.voice where m.id = ${messageId(raw)}),
+      made as (insert into public.files (name, mime, size, data, created_by) select name, mime, size, data, ${me.id} from src returning id)
+    select made.id, src.voice_secs as secs from made, src`;
+  return { img: rows.map((r) => String(r.id)), voice: v ? [{ id: String(v.id), secs: Number(v.secs) || 1, by: me.id }] : [] };
 }

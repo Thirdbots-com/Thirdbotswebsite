@@ -21,6 +21,8 @@ const routes: RouteDef[] = [
   ['POST', 'tasks', 'member', ({ me, body }) => D.createTask(me, body)],
   ['PATCH', 'tasks/:n', 'member', ({ me, body, params }) => D.updateTask(me, Number(params[0]), body)],
   ['DELETE', 'tasks/:n', 'member', ({ me, params }) => D.deleteTask(me, Number(params[0]))],
+  ['POST', 'tasks/:n/voice', 'member', ({ me, body, params }) => D.addTaskVoice(me, Number(params[0]), body)],
+  ['DELETE', 'tasks/:n/voice/:id', 'member', ({ params }) => D.deleteTaskVoice(Number(params[0]), params[1])],
   ['GET', 'tasks/:n/comments', 'member', ({ params }) => D.listComments(Number(params[0]))],
   ['POST', 'tasks/:n/comments', 'member', ({ me, body, params }) => D.addComment(me, Number(params[0]), body?.body)],
 

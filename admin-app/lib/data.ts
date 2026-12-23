@@ -36,6 +36,7 @@ const taskOut = (r: Record<string, any>) => ({
   pj: (r.project_id as string) ?? '',
   desc: (r.description as string) ?? '',
   img: ((r.images as string[] | null) ?? []).map(String),
+  voice: (r.voice as { id: string; secs: number; by: string }[] | null) ?? [],
   via: r.created_via as string,
 });
 
@@ -56,6 +57,9 @@ export const TaskInput = z.object({
   img: z.array(z.string().uuid()).max(10, 'A task can have up to 10 images.'),
 });
 export type TaskInputT = z.infer<typeof TaskInput>;
+/* Voice notes are added and removed one at a time, so two people working on a task can't undo each other's. */
+const VoiceInput = z.object({ id: z.string().uuid(), secs: z.number().int().min(1).max(600) });
+const MAX_VOICE = 10;
 
 /* ---------------- tasks ---------------- */
 
@@ -96,12 +100,52 @@ async function checkTaskImages(ids: string[], keep: string[] = []) {
   if (ok.length !== new Set(added).size) throw new HttpError(400, 'One of the images could not be found. Add it again.');
 }
 
-export async function createTask(me: Member, raw: Partial<TaskInputT>, byClaude = false) {
+/** Voice notes must be the sender's own fresh recordings: taking one off a task deletes it. */
+async function checkVoice(me: Member, ids: string[]) {
+  if (!ids.length) return;
+  const ok = await sql`select f.id from public.files f
+    where f.id = any(${ids}::uuid[]) and f.mime like 'audio/%' and f.created_by = ${me.id}
+      and not exists (select 1 from public.chat_messages c where c.voice = f.id)
+      and not exists (select 1 from public.tasks t where t.voice @> jsonb_build_array(jsonb_build_object('id', f.id::text)))`;
+  if (ok.length !== ids.length) throw new HttpError(400, 'The voice note could not be found. Record it again.');
+}
+
+/** Adds a voice note to a task and tells the person the task is assigned to. */
+export async function addTaskVoice(me: Member, number: number, raw: unknown) {
+  const v = VoiceInput.parse(raw);
+  const [cur] = await sql`select * from public.tasks where number = ${number} and status <> 'cancelled'`;
+  if (!cur) throw new HttpError(404, `TB-${number} doesn't exist.`);
+  const had = taskOut(cur).voice;
+  if (had.some((x) => x.id === v.id)) return { voice: had }; // sent again after a lost connection
+  await checkVoice(me, [v.id]);
+  const [r] = await sql`update public.tasks set voice = voice || ${JSON.stringify([{ ...v, by: me.id }])}::jsonb
+    where number = ${number} and jsonb_array_length(voice) < ${MAX_VOICE}::int returning *`;
+  if (!r) throw new HttpError(400, `A task can have up to ${MAX_VOICE} voice notes.`);
+  if (r.assignee_id && r.assignee_id !== me.id) {
+    const from = me.name || me.email;
+    await notify(r.assignee_id, 'mention', `${from} added a voice note to TB-${number}: ${r.title}`, `#tasks/${number}`);
+    pushLater(r.assignee_id, { title: `${from} added a voice note`, body: `TB-${number}: ${r.title}`, url: `/#tasks/${number}`, tag: `task-${number}` });
+  }
+  return { voice: taskOut(r).voice };
+}
+
+export async function deleteTaskVoice(number: number, id: string) {
+  if (!z.string().uuid().safeParse(id).success) throw new HttpError(404, 'Voice note not found.');
+  const [r] = await sql`update public.tasks set voice = coalesce((select jsonb_agg(e.v order by e.n) from jsonb_array_elements(voice) with ordinality e(v, n) where e.v->>'id' <> ${id}), '[]')
+    where number = ${number} and voice @> ${JSON.stringify([{ id }])}::jsonb returning *`;
+  if (!r) throw new HttpError(404, 'Voice note not found.');
+  await sql`delete from public.files where id = ${id}`;
+  return { voice: taskOut(r).voice };
+}
+
+export async function createTask(me: Member, raw: Partial<TaskInputT> & { voice?: unknown }, byClaude = false) {
   const v = TaskInput.parse({ t: '', s: 'todo', p: 2, a: '', d: '', l: '', pj: '', desc: '', img: [], ...raw });
+  const voice = z.array(VoiceInput).max(MAX_VOICE, `A task can have up to ${MAX_VOICE} voice notes.`).parse(raw.voice ?? []);
   await checkTaskImages(v.img);
-  const [r] = await sql`insert into public.tasks (title, description, status, priority, project_id, assignee_id, created_by, created_via, labels, due_date, images)
+  await checkVoice(me, voice.map((x) => x.id));
+  const [r] = await sql`insert into public.tasks (title, description, status, priority, project_id, assignee_id, created_by, created_via, labels, due_date, images, voice)
     values (${v.t}, ${v.desc || null}, ${STATUS_TO_DB[v.s]}, ${v.p}, ${v.pj || null}, ${v.a || null}, ${me.id}, ${byClaude ? 'claude' : 'app'},
-      ${v.l ? [v.l] : []}, ${v.d || null}, ${v.img})
+      ${v.l ? [v.l] : []}, ${v.d || null}, ${v.img}, ${JSON.stringify(voice.map((x) => ({ ...x, by: me.id })))}::jsonb)
     returning *`;
   if (v.t) await logActivity(me.id, 'created', 'task', r.number, { title: v.t }, byClaude);
   if (v.a && v.a !== me.id) await notifyAssigned(me, v.a, r.number, v.t);
@@ -131,8 +175,9 @@ export async function updateTask(me: Member, number: number, raw: Partial<TaskIn
 }
 
 export async function deleteTask(me: Member, number: number) {
-  const [r] = await sql`delete from public.tasks where number = ${number} returning title, images`;
-  if (r?.images?.length) await sql`delete from public.files where id = any(${r.images}::uuid[])`;
+  const [r] = await sql`delete from public.tasks where number = ${number} returning title, images, voice`;
+  const files = r ? [...(r.images ?? []), ...taskOut(r).voice.map((x) => x.id)] : [];
+  if (files.length) await sql`delete from public.files where id = any(${files}::uuid[])`;
   if (!r) throw new HttpError(404, `TB-${number} doesn't exist.`);
   if (r.title) await logActivity(me.id, 'deleted', 'task', number, { title: r.title });
 }
@@ -477,7 +522,7 @@ export async function saveTaskImage(me: Member, f: Upload) {
   return { id, name: f.name };
 }
 
-/** A recorded voice note for a chat message: MP4, WebM or Ogg audio, depending on the browser that recorded it. */
+/** A recorded voice note for a chat message or a task: MP4, WebM or Ogg audio, depending on the browser that recorded it. */
 export async function saveVoiceNote(me: Member, f: Upload) {
   const b = f.bytes;
   const mime = b.subarray(4, 8).toString('latin1') === 'ftyp' ? 'audio/mp4' : b.subarray(0, 4).toString('hex') === '1a45dfa3' ? 'audio/webm' : b.subarray(0, 4).toString('latin1') === 'OggS' ? 'audio/ogg' : null;
