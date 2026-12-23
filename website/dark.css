@@ -21,7 +21,7 @@ body{background:transparent}
 .tag.dk{background:rgba(197,167,121,.1);color:#d9c19a;box-shadow:inset 0 0 0 1px rgba(197,167,121,.45)}
 
 /* service card and the example chat */
-.sv{background:rgba(15,18,22,.9)}
+.sv{background:rgba(15,18,22,.95)}
 .svs .sv:hover{box-shadow:inset 0 0 0 1px var(--line2),0 34px 80px -34px rgba(0,0,0,.9)}
 .sv li{color:#c4cad2}.sv li:before{background:#8b9daf}
 .p1,.p2,.p3{background:radial-gradient(60% 80% at 22% 8%,#39414b 0,transparent 62%),radial-gradient(60% 70% at 92% 100%,#2a3038 0,transparent 66%),#14181d;background-size:170% 170%}
@@ -34,7 +34,7 @@ body{background:transparent}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(139,157,175,.55)}70%,100%{box-shadow:0 0 0 1.6cqw rgba(139,157,175,0)}}
 
 /* thin silver lines over each point */
-.pr div,.ab .story,.mate{border-top-color:transparent;background:linear-gradient(90deg,#c4cad2,rgba(196,202,210,.16) 70%) 0 0/100% 1px no-repeat}
+.ab .story{border-top-color:transparent;background:linear-gradient(90deg,#c4cad2,rgba(196,202,210,.16) 70%) 0 0/100% 1px no-repeat}
 .mate .av,.mate:nth-child(n) .av{background:radial-gradient(circle at 32% 24%,#59626d,#20262d 58%,#111419);color:#f3f4f6;box-shadow:inset 0 0 0 1px rgba(196,202,210,.3)}
 
 /* contact, waitlist and footer */
@@ -59,3 +59,51 @@ input:focus,textarea:focus{border-color:#8b9daf}
 
 /* small phones: the email in the footer stays inside the screen */
 @media(max-width:400px){.ft{gap:32px 16px}.ft a{font-size:13px;overflow-wrap:anywhere}}
+
+/* ---------- cards: glass, a light running round the edge, a glow that follows the mouse ---------- */
+@property --turn{syntax:'<angle>';inherits:false;initial-value:0deg}
+.pr>div,.mate{border:0;border-radius:20px;padding:clamp(22px,2.2vw,32px);background:linear-gradient(160deg,rgba(30,36,43,.94),rgba(13,16,20,.95) 62%);box-shadow:inset 0 0 0 1px var(--line)}
+.jobs{row-gap:20px}
+.sv,.pr>div,.mate,#form{position:relative}
+.sv:before,.pr>div:before,.mate:before,#form:before{content:"";position:absolute;inset:0;z-index:2;border-radius:inherit;padding:1.2px;pointer-events:none;background:conic-gradient(from var(--turn),transparent 0 62%,rgba(139,157,175,.5) 76%,#fff 86%,rgba(139,157,175,.4) 91%,transparent 97%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);opacity:.75}
+.sv:after,.pr>div:after,.mate:after,#form:after{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .45s;background:radial-gradient(340px circle at var(--mx,50%) var(--my,0%),rgba(196,210,228,.15),transparent 70%)}
+.hot:after{opacity:1!important}
+.on:before{animation:turn 9s linear infinite}
+.pr>div:nth-child(3n+2):before,.mate:nth-child(2):before{animation-delay:-3s}.pr>div:nth-child(3n):before,.mate:nth-child(3):before{animation-delay:-6s}
+@keyframes turn{to{--turn:360deg}}
+.svs>.sv.in,.pr>div.in,.mate.in{transform:perspective(1100px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateY(var(--up,0px))}
+.svs>.sv.in.hot,.pr>div.in.hot,.mate.in.hot{--up:-6px;transition:transform .3s ease-out,box-shadow .5s;box-shadow:inset 0 0 0 1px var(--line2),0 34px 70px -30px #000,0 0 60px -22px rgba(139,157,175,.45)}
+
+/* small network drawn in each card */
+.ic{display:block;width:84px;height:56px;margin:0 0 26px;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.ic .ln path{stroke:rgba(196,202,210,.5);stroke-width:.9;stroke-dasharray:1;stroke-dashoffset:0}
+.ic .pt circle{fill:#eef1f5;transform-box:fill-box;transform-origin:center}
+.ic .go{stroke:#fff;stroke-width:1.5;stroke-dasharray:.09 1.2;stroke-dashoffset:.1;filter:drop-shadow(0 0 3px #9fb6d0);opacity:0}
+.rv .ic .ln path{stroke-dashoffset:1;transition:stroke-dashoffset .8s cubic-bezier(.5,0,.2,1) calc(.25s + var(--i)*.09s)}
+.rv .ic .pt circle{transform:scale(0);transition:transform .5s cubic-bezier(.3,1.6,.5,1) calc(.15s + var(--i)*.09s)}
+.rv.in .ic .ln path{stroke-dashoffset:0}.rv.in .ic .pt circle{transform:none}
+.on .ic .go{opacity:1;animation:go 4.6s linear 1.6s infinite both}
+.hot .ic .go{animation-duration:4.6s;stroke-width:2.1}
+@keyframes go{from{stroke-dashoffset:.1}to{stroke-dashoffset:-1.1}}
+.on .ic .pt circle{animation:blink 4.6s ease-in-out calc(1.6s + var(--i)*.5s) infinite}
+@keyframes blink{0%,30%,100%{fill:#c4cad2}12%{fill:#fff;filter:drop-shadow(0 0 4px #b9cde6)}}
+
+/* the service card: the chat floats, with a drifting mesh behind it */
+.sv .art:before{content:"";position:absolute;inset:-12%;z-index:-1;opacity:.55;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='300'%3E%3Cg stroke='%23c4cad2' stroke-opacity='.42' stroke-width='.8' fill='none'%3E%3Cpath d='M0 60L70 30 150 80 230 20 300 90 360 60M0 200L60 150 150 80 200 170 300 90 340 190 360 200M60 150L70 30M60 150L110 250 200 170 270 260 340 190M110 250L0 200M110 250L60 300M110 250L170 300M270 260L300 300M60 0L70 30M170 0L230 20M170 300L200 170M300 0L230 20M200 170L230 20'/%3E%3C/g%3E%3Cg fill='%23f3f4f6'%3E%3Ccircle cx='70' cy='30' r='2.6'/%3E%3Ccircle cx='150' cy='80' r='3.2'/%3E%3Ccircle cx='230' cy='20' r='2.4'/%3E%3Ccircle cx='300' cy='90' r='3'/%3E%3Ccircle cx='60' cy='150' r='2.6'/%3E%3Ccircle cx='200' cy='170' r='3'/%3E%3Ccircle cx='110' cy='250' r='2.8'/%3E%3Ccircle cx='340' cy='190' r='2.4'/%3E%3Ccircle cx='270' cy='260' r='2.8'/%3E%3C/g%3E%3C/svg%3E")}
+.on .art:before{animation:mesh 40s linear infinite}
+@keyframes mesh{to{transform:translate(-6%,5%) rotate(4deg)}}
+.on .art .card{animation:float 7s ease-in-out infinite alternate}
+@keyframes float{from{translate:0 0}to{translate:0 -1.8cqw}}
+
+/* team: a light circles each initial */
+.mate .av{position:relative}
+.mate .av:after{content:"";position:absolute;inset:-7px;border-radius:50%;border:1px solid rgba(196,202,210,.16);background:radial-gradient(circle at 50% 0,#fff 0 2.4px,rgba(159,182,208,.45) 3px,transparent 7px) no-repeat;background-origin:border-box}
+.mate.on .av:after{animation:spin 7s linear infinite}.mate:nth-child(2) .av:after{animation-delay:-2.4s}.mate:nth-child(3) .av:after{animation-delay:-4.8s}
+
+/* questions: the line lights up under the mouse */
+details{background:linear-gradient(90deg,#f3f4f6,rgba(139,157,175,.5),transparent) 0 0/0 1px no-repeat;transition:background-size .7s cubic-bezier(.16,.84,.2,1)}
+details:hover,details[open]{background-size:100% 1px}
+
+@media(min-width:901px){.ab{grid-template-columns:1fr;gap:34px}.ab .story{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px clamp(28px,3vw,44px)}.ab .story p+p{margin-top:0}.mate p{max-width:none}}
+@media(max-width:900px){.team{gap:14px}.mate{padding:24px 20px}}
+@media(prefers-reduced-motion:reduce){.sv:before,.pr>div:before,.mate:before,#form:before{opacity:.35}}
