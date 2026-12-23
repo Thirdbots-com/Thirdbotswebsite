@@ -56,14 +56,14 @@
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const slug = (s) => String(s).toLowerCase().replace(/&[a-z]+;/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const PLAIN = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="14"/></svg>';
-  const ARROW = '<svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13L13 3M5 3h8v8"/></svg>';
+  const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
+  const ARROW = '<svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h10M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   /* ---------- home page ---------- */
 
-  // The line icon on each service card, and the page section it opens, kept for services that have one.
-  const CARD = {};
-  $$('.svs .sv').forEach((a) => { const h = $('h3', a); if (h) CARD[h.textContent.trim().toLowerCase()] = { icon: $('.tp > svg', a).outerHTML, href: a.getAttribute('href') }; });
+  // The hand-made picture at the top of each service card, kept for services that have one.
+  const ART = {};
+  $$('.svs .sv').forEach((a) => { const h = $('h3', a); const art = $('.art', a); if (h && art) ART[h.textContent.trim().toLowerCase()] = art.outerHTML; });
 
   function setText(el, text) {
     if (!el || !text) return;
@@ -75,15 +75,33 @@
 
   function renderServices(list) {
     const box = $('.svs');
-    if (!box || !list.length) return;
-    box.innerHTML = list.map((s) => {
-      const own = CARD[String(s.name).trim().toLowerCase()];
-      const text = s.description ? `<p>${esc(s.description)}</p>` : '';
-      return `<a class="sv" href="${own ? own.href : '#contact'}" data-svc="${esc(s.name)}"><div class="tp">${own ? own.icon : PLAIN}${ARROW}</div><div><h3>${esc(s.name)}</h3>${text}</div></a>`;
+    if (!box || !Array.isArray(list)) return;
+    box.innerHTML = list.map((s, i) => {
+      const art = ART[String(s.name).trim().toLowerCase()] || `<div class="art ${i % 2 ? 'p2' : 'p1'} gen" aria-hidden="true"><span>${esc(s.name)}</span></div>`;
+      const points = (s.bullets || []).filter(Boolean);
+      return `<article class="sv">${art}<div class="body">
+        <div class="tt"><h3>${esc(s.name)}</h3>${s.tag ? `<span class="tag${/soon|waitlist/i.test(s.tag) ? ' dk' : ''}">${esc(s.tag)}</span>` : ''}</div>
+        ${s.description ? `<p class="lede">${esc(s.description)}</p>` : ''}
+        ${points.length ? `<ul>${points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
+        <div class="bt"><a class="btn b-ink" href="#contact" data-svc="${esc(s.name)}">${esc(s.cta_label || 'Ask about ' + s.name)} ${ARROW}</a></div>
+      </div></article>`;
     }).join('');
-    // The service list in the contact form offers them too.
-    const sel = $('#fs');
-    if (sel) list.forEach((s) => { if (![...sel.options].some((o) => o.value === s.name)) sel.add(new Option(s.name, s.name)); });
+    box.classList.toggle('one', list.length === 1);
+    // An odd last card (the third of three) spans the row, picture beside text.
+    const cards = box.querySelectorAll('.sv');
+    if (cards.length > 1 && cards.length % 2) cards[cards.length - 1].classList.add('wide');
+    const lede = $('#services .head .lede');
+    if (lede && /^Use one or (both|more)\./.test(lede.textContent)) lede.textContent = lede.textContent.replace(/^Use one or (both|more)\./, list.length === 2 ? 'Use one or both.' : 'Use one or more.');
+    const h = $('#h-sv');
+    if (h && /services?\./i.test(h.textContent)) h.textContent = list.length === 1 ? 'One service. One standard.' : `${WORDS[list.length] || 'Our'} services. One standard.`;
+
+    // The "What do you need?" choices in the contact form follow the services.
+    const chips = $('#form input[name=svc]')?.closest('.chips');
+    if (chips && list.length) {
+      const opts = list.map((s) => s.name);
+      if (list.length > 1) opts.push(list.length === 2 ? 'Both' : 'More than one');
+      chips.innerHTML = opts.map((o, i) => `<label><input type="radio" name="svc" value="${esc(o)}"${i ? '' : ' checked'}><span>${esc(o)}</span></label>`).join('');
+    }
   }
 
   function applySections(sec) {
@@ -126,7 +144,7 @@
       window.THIRDBOTS_EMAIL = email;
     }
     const tag = st.brand && st.brand.tagline;
-    const foot = $('footer .fg p');
+    const foot = $('footer p');
     if (tag && foot) foot.textContent = tag;
     const seo = st.seo || {};
     if (seo.title && HOME) document.title = seo.title;
@@ -202,9 +220,10 @@
     last = json;
     try {
       const hero = (HOME && site.hero) || {};
-      setText($('.hero .say'), hero.headline); // the big THIRDBOTS stays; the headline is the line under it
+      setText($('.hero h1'), hero.headline);
+      if (hero.headline && window.tbSplit) window.tbSplit($('.hero h1'));
       setText($('.hero .lede'), hero.intro);
-      setText($('.hero .cta a'), hero.cta);
+      setText($('.hero .cta .btn'), hero.cta);
       if (HOME && Array.isArray(site.services)) renderServices(site.services);
       if (HOME) applySections(site.sections);
       applySettings(site.settings);
