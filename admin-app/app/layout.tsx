@@ -8,7 +8,8 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: 'Thirdbots', statusBarStyle: 'default' },
 };
 
-export const viewport: Viewport = { themeColor: '#f6f4ef' };
+// Fills the whole phone screen (app.css keeps clear of the notch and home bar), and makes room for the keyboard on Android.
+export const viewport: Viewport = { themeColor: '#f6f4ef', viewportFit: 'cover', interactiveWidget: 'resizes-content' };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (

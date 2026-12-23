@@ -432,3 +432,28 @@ body:has(.chatv) .toast{bottom:150px}
 .tcre button:hover{background:var(--sel);color:var(--ink)}
 .tcm.hit{border-radius:9px;animation:tchit 1.8s ease-out}
 @keyframes tchit{0%,40%{background:var(--warnb)}to{background:transparent}}
+
+/* phone app: tabs along the bottom. Wider screens keep the side menu. */
+.tbar{display:none}
+#appbox:empty{display:none}
+@media (max-width:900px){
+.app,.app.cl{grid-template-rows:minmax(0,1fr) auto}
+.tbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--card);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+.tbar a,.tbar button{position:relative;display:grid;justify-items:center;align-content:center;gap:3px;height:50px;padding:0;border:0;border-radius:10px;background:transparent;color:var(--mu);font-size:11.5px;line-height:1.2;text-decoration:none;-webkit-tap-highlight-color:transparent}
+.tbar .ic{width:21px;height:21px}
+.tbar .on{color:var(--ink);font-weight:500}
+.tbar .on .ic{stroke-width:2.1}
+.tbar a:active,.tbar button:active{background:var(--hov)}
+.tbar .tbn:not(:empty){position:absolute;top:2px;left:calc(50% + 5px);min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#b4532f;color:#fff;font-size:10.5px;font-weight:500;line-height:17px;text-align:center}
+.tbar .dotn{position:absolute;top:6px;left:calc(50% + 7px);width:8px;height:8px;border-radius:50%;background:#d97757}
+.app:after{content:"";position:fixed;inset:0;z-index:75;background:rgba(20,20,19,.25);opacity:0;pointer-events:none;transition:opacity .25s}
+.app.nav:after{opacity:1;pointer-events:auto}
+.top{height:calc(56px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top)}
+aside.sb,.peek,.app.cl .cp{padding-top:max(env(safe-area-inset-top),0px);padding-bottom:env(safe-area-inset-bottom)}
+aside.sb{padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+.view{padding-bottom:28px}
+.toast{bottom:calc(76px + env(safe-area-inset-bottom))}
+body:has(.chatv) .toast{bottom:calc(200px + env(safe-area-inset-bottom))}
+}
+/* iPhones zoom the page when a smaller field is tapped */
+@media (pointer:coarse){input:not([type=checkbox],[type=radio],[type=file]),select,textarea:not(.serif){font-size:16px!important}}

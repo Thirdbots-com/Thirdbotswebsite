@@ -69,25 +69,51 @@ const GRP = { analytics: 'Website', homepage: 'Website', pages: 'Website', leads
 let ui = { range: 30, view: 'board', mine: false, pj: '', pol: 'privacy', set: 'brand' };
 function go() {
   const [r, arg] = (location.hash.slice(1) || 'home').split('/'); const k = T[r] ? r : 'home';
-  $$('.nv[href]').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + k));
+  $$('.nv[href],.tbar a').forEach(a => { const on = a.getAttribute('href') === '#' + k; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') });
   $('#crumb').innerHTML = (GRP[k] ? `<span>${GRP[k]}</span><span>/</span>` : '') + `<b>${T[k]}</b>`;
   $('#view').classList.toggle('chatv', k === 'chat');
   $('#view').innerHTML = R[k](); (A[k] || (() => {}))();
-  $('#mn').scrollTop = 0; $('#app').classList.remove('nav'); counts();
+  $('#mn').scrollTop = 0; menu(false); counts();
   if (k === 'tasks' && arg) openTask(+arg);
 }
+/* The side menu, which slides in on phones from More. */
+function menu(open) { $('#app').classList.toggle('nav', open); $('#tmore').setAttribute('aria-expanded', open) }
 function counts() {
   if (!S) return;
   $('#taskct').textContent = S.tasks.filter(t => t.s !== 'done' && t.a === ME.id).length || '';
   $('#leadct').textContent = S.leads.filter(l => l.st === 'New').length || '';
-  $('#chatct').textContent = tc.unread || ''; document.title = (tc.unread ? `(${tc.unread}) ` : '') + pageTitle;
-  const dot = $('.dotn'); if (dot) dot.style.display = S.inbox.some(n => !n.read_at) ? '' : 'none';
+  $('#chatct').textContent = tc.unread || ''; $('#chattab').textContent = tc.unread ? Math.min(tc.unread, 99) : ''; document.title = (tc.unread ? `(${tc.unread}) ` : '') + pageTitle;
+  const news = S.inbox.some(n => !n.read_at); $$('.dotn').forEach(d => { d.style.display = news ? '' : 'none' });
 }
 function meCard() {
   const p = PEOPLE[ME.id];
   $('#me').innerHTML = `<span class="av lg" style="background:#141413">${esc(p.ini)}</span><span><b>${esc(ME.name || ME.email.split('@')[0])}</b><small>${ME.role[0].toUpperCase() + ME.role.slice(1)}</small></span>`;
 }
 const R = {}, A = {};
+
+/* ---------- Install as an app ---------- */
+/* inst.event: the browser's own install window, when it offers one (Chrome and Edge). */
+const inst = { event: null };
+const hold = (k, on) => { try { if (on) localStorage.setItem(k, '1'); else localStorage.removeItem(k) } catch (_) { /* asks again next time */ } };
+const held = k => { try { return localStorage.getItem(k) === '1' } catch (_) { return false } };
+const inApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const onPhone = () => /Android|iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // iPads say they are Macs
+function drawInstall() {
+  const can = !inApp() && (onPhone() || !!inst.event); $('#getapp').hidden = !can;
+  const box = $('#appbox'); if (!box) return;
+  if (!can || !onPhone() || held('tb-app-later')) { box.innerHTML = ''; return }
+  const how = inst.event ? 'It opens full screen from its own icon and updates by itself.' : /Android/.test(navigator.userAgent) ? 'Open this page in Chrome, tap the ⋮ menu, then Add to Home screen, then Install.' : 'Tap Share in your browser, then Add to Home Screen, then Add.';
+  box.innerHTML = `<div class="card pushc"><img src="/icons/icon-192.png" alt="" width="40" height="40" style="border-radius:10px"><span class="t"><b>Get the Thirdbots app</b><small>${how}</small></span><span class="pa"><button class="btn ghost sm" type="button" id="ilater">${inst.event ? 'Not now' : 'Hide'}</button>${inst.event ? '<button class="btn sm ink" type="button" id="iget">Install</button>' : ''}</span></div>`;
+  $('#ilater').onclick = () => { hold('tb-app-later', true); drawInstall(); drawPush(); toast('You can install it later from the menu') };
+  const get = $('#iget'); if (get) get.onclick = installApp;
+}
+async function installApp() {
+  const e = inst.event; if (!e) return; inst.event = null; // the browser lets each offer be used once
+  try { await e.prompt(); await e.userChoice } catch (er) { console.error(er) }
+  drawInstall(); drawPush();
+}
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); inst.event = e; drawInstall(); drawPush() });
+addEventListener('appinstalled', () => { inst.event = null; hold('tb-app-later', true); drawInstall(); drawPush(); toast('Thirdbots is installed. Open it from its icon.') });
 
 /* ---------- Notifications on this device ---------- */
 /* push.state: checking, off, on, blocked (in browser settings), install (iPhone: add to Home Screen first), none (not supported). */
@@ -127,7 +153,7 @@ const pushLater = () => { try { return localStorage.getItem('tb-push-later') ===
 function drawPush() {
   const box = $('#pushbox'); if (!box) return;
   const home = box.dataset.at !== 'inbox', s = push.state;
-  if (s === 'checking' || (home && (s !== 'off' || pushLater()))) { box.innerHTML = ''; return }
+  if (s === 'checking' || (home && (s !== 'off' || pushLater())) || $('#appbox')?.childElementCount) { /* one card at a time */ box.innerHTML = ''; return }
   const [title, text] = {
     off: ['Get notified about tasks and chat', 'When someone assigns you a task or writes in Team chat, this device shows a notification, even when the workspace is closed.'],
     on: ['Notifications are on for this device', 'You get a notification when someone assigns you a task or writes in Team chat, even when the workspace is closed.'],
@@ -380,6 +406,7 @@ R.home = () => {
   ];
   return `<div class="ph"><div><h1>${greet}, ${esc(firstName(ME))}.</h1><p>${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div><button class="btn ink" id="hnew">${I('plus')}New task</button></div>
   <div class="stack">
+  <div id="appbox"></div>
   <div id="pushbox" data-at="home"></div>
   <div class="brief"><span class="av lg claudeav">${I('spark')}</span><div><h3>Today at a glance</h3><ul>${brief.map(b => `<li>${b}</li>`).join('')}</ul>
    <div class="row"><button class="btn sm" data-ask="What's pending for the team today? Flag anything overdue.">Ask ${AI} what's pending</button>${nl.length ? `<button class="btn sm" data-ask="Draft short replies to the new leads for me to send.">Draft lead replies</button>` : ''}<a class="btn sm" href="#analytics">Open analytics</a></div></div></div>
@@ -401,7 +428,7 @@ function actRow(a) {
 }
 const trow = t => `<button class="li" type="button" data-task="${t.id}"><span class="st ${t.s}"></span><span class="t"><b>${esc(t.t)}</b><small>TB-${t.id}${PJ[t.pj] ? ' · ' + esc(PJ[t.pj][0]) : ''}</small></span><span class="pr p${t.p}"><i></i><i></i><i></i></span><span class="due ${t.d && t.d < dd(0) && t.s !== 'done' ? 'late' : ''}">${fmt(t.d)}</span>${av(t.a)}</button>`;
 A.home = () => {
-  drawPush();
+  drawInstall(); drawPush();
   $('#hnew').onclick = () => newTask('todo');
   $('#cksave').onclick = async () => { const v = $('#ck').value.trim(); if (!v) return toast('Write a line first'); try { await api('POST', 'checkins', { body: v }); const c = S.checkins.find(c => c.member_id === ME.id); c ? c.body = v : S.checkins.push({ member_id: ME.id, body: v }); toast('Check-in shared with the team'); $('#cksave').textContent = 'Update check-in' } catch (e) { fail(e) } };
 };
@@ -1127,8 +1154,12 @@ $('#cf').onsubmit = e => { e.preventDefault(); const v = $('#cq').value; $('#cq'
 $('#cq').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#cf').requestSubmit() } });
 
 /* ---------- shell ---------- */
-$('#mbtn').onclick = () => $('#app').classList.toggle('nav');
-$('#sb').addEventListener('click', e => { if (e.target.closest('a,button')) $('#app').classList.remove('nav') });
+$('#tmore').onclick = () => menu(!$('#app').classList.contains('nav'));
+// A tap outside the open menu, or Escape, closes it.
+document.addEventListener('click', e => { if ($('#app').classList.contains('nav') && !e.target.closest('#sb,#tmore')) { e.preventDefault(); e.stopPropagation(); menu(false) } }, true);
+addEventListener('keydown', e => { if (e.key === 'Escape' && $('#app').classList.contains('nav')) { menu(false); $('#tmore').focus() } });
+$('#getapp').onclick = () => { if (inst.event) return installApp(); hold('tb-app-later', false); if (location.hash === '#home') go(); else location.hash = 'home' };
+$('#sb').addEventListener('click', e => { if (e.target.closest('a,button')) menu(false) });
 $('#signout').onclick = async () => { try { await pushOff().catch(e => console.error(e)); await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }) } finally { location.assign('/sign-in') } };
 addEventListener('hashchange', () => { if (S) go() });
 $('#view').innerHTML = '<p class="muted">Loading your workspace…</p>';
