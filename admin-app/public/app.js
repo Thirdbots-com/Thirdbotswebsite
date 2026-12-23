@@ -1300,6 +1300,7 @@ $('#tmore').onclick = () => menu(!$('#app').classList.contains('nav'));
 // A tap outside the open menu, or Escape, closes it.
 document.addEventListener('click', e => { if ($('#app').classList.contains('nav') && !e.target.closest('#sb,#tmore')) { e.preventDefault(); e.stopPropagation(); menu(false) } }, true);
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('#app').classList.contains('nav')) { menu(false); $('#tmore').focus() } });
+$('#zlink').addEventListener('click', () => menu(false)); // other apps open in their own tab
 $('#getapp').onclick = () => { if (inst.event) return installApp(); hold('tb-app-later', false); if (location.hash === '#home') go(); else location.hash = 'home' };
 $('#sb').addEventListener('click', e => { if (e.target.closest('a,button')) menu(false) });
 $('#signout').onclick = async () => { try { await pushOff().catch(e => console.error(e)); await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }) } finally { location.assign('/sign-in') } };
