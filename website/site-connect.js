@@ -144,7 +144,7 @@
       window.THIRDBOTS_EMAIL = email;
     }
     const tag = st.brand && st.brand.tagline;
-    const foot = $('footer p');
+    const foot = $('footer .fg p');
     if (tag && foot) foot.textContent = tag;
     const seo = st.seo || {};
     if (seo.title && HOME) document.title = seo.title;
@@ -220,10 +220,9 @@
     last = json;
     try {
       const hero = (HOME && site.hero) || {};
-      setText($('.hero h1'), hero.headline);
-      if (hero.headline && window.tbSplit) window.tbSplit($('.hero h1'));
+      setText($('.hero .say'), hero.headline); // the big THIRDBOTS stays; the headline is the line under it
       setText($('.hero .lede'), hero.intro);
-      setText($('.hero .cta .btn'), hero.cta);
+      setText($('.hero .cta a'), hero.cta);
       if (HOME && Array.isArray(site.services)) renderServices(site.services);
       if (HOME) applySections(site.sections);
       applySettings(site.settings);
