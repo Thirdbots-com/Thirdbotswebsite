@@ -11,7 +11,7 @@ import { pushLater } from '@/lib/push';
 /* ---------------- shapes ---------------- */
 
 const STATUS_TO_DB = { backlog: 'backlog', todo: 'todo', prog: 'in_progress', review: 'in_review', done: 'done' } as const;
-const STATUS_FROM_DB: Record<string, string> = { backlog: 'backlog', todo: 'todo', in_progress: 'prog', in_review: 'review', done: 'done' };
+export const STATUS_FROM_DB: Record<string, string> = { backlog: 'backlog', todo: 'todo', in_progress: 'prog', in_review: 'review', done: 'done' };
 export const STATUS_LABEL: Record<string, string> = { backlog: 'Backlog', todo: 'To do', prog: 'In progress', review: 'In review', done: 'Done' };
 
 const SECTION_LABEL: Record<string, string> = { hero: 'Hero', services: 'Services', approach: 'How we work', faq: 'FAQ', contact: 'Contact form' };

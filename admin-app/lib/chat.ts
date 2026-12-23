@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { sql } from '@/lib/db';
 import { HttpError, type Member } from '@/lib/member';
+import { STATUS_FROM_DB } from '@/lib/data';
 import { pushLater } from '@/lib/push';
 
 const PAGE = 50;
@@ -10,7 +11,8 @@ const MessageInput = z.object({
   body: z.string().trim().max(4000, 'Messages can be up to 4000 characters.').default(''),
   kind: z.enum(['message', 'update']).default('message'),
   img: z.array(z.string().uuid()).max(6, 'A message can have up to 6 images.').default([]),
-}).refine((v) => v.body || v.img.length, 'Write a message or add an image.');
+  tasks: z.array(z.number().int().positive().max(2147483647)).max(5, 'A message can link up to 5 tasks.').default([]),
+}).refine((v) => v.body || v.img.length || v.tasks.length, 'Write a message, add an image or link a task.');
 
 type Row = Awaited<ReturnType<typeof sql>>[number];
 const out = (r: Row) => ({
@@ -20,6 +22,7 @@ const out = (r: Row) => ({
   body: r.body as string,
   img: ((r.images as string[] | null) ?? []).map(String),
   task: r.task ? Number(r.task) : null,
+  tasks: ((r.linked as { id: number; t: string; s: string; a: string | null }[] | null) ?? []).map((t) => ({ id: t.id, t: t.t, s: STATUS_FROM_DB[t.s] ?? t.s, a: t.a ?? '' })),
   at: r.created_at,
 });
 
@@ -29,14 +32,22 @@ const messageId = (raw: string) => {
   return id;
 };
 
+/** Linked tasks are read fresh each time, so a card shows the task's title and status as they are now. Deleted tasks drop off. */
+async function chatRows(where: { id?: number; before?: number | null; only?: string | null }, limit: number) {
+  return sql`select m.id, m.member_id, m.kind, m.body, m.images, m.created_at, t.number as task,
+      (select json_agg(json_build_object('id', l.number, 't', l.title, 's', l.status, 'a', l.assignee_id) order by array_position(m.tasks, l.number::int))
+        from public.tasks l where l.number = any(m.tasks) and l.status <> 'cancelled') as linked
+    from public.chat_messages m left join public.tasks t on t.number = m.task_number
+    where (${where.id ?? null}::int is null or m.id = ${where.id ?? null}) and (${where.before ?? null}::int is null or m.id < ${where.before ?? null})
+      and (${where.only ?? null}::text is null or m.kind = ${where.only ?? null})
+    order by m.id desc limit ${limit}`;
+}
+
 /** The newest messages, oldest first. `before` pages back through history; `kind` "update" lists work updates only. */
 export async function listChat(before: string | null, kind: string | null) {
   const cut = before ? messageId(before) : null;
   const only = kind === 'update' ? 'update' : null;
-  const rows = await sql`select m.id, m.member_id, m.kind, m.body, m.images, m.created_at, t.number as task
-    from public.chat_messages m left join public.tasks t on t.number = m.task_number
-    where (${cut}::int is null or m.id < ${cut}) and (${only}::text is null or m.kind = ${only})
-    order by m.id desc limit ${PAGE + 1}`;
+  const rows = await chatRows({ before: cut, only }, PAGE + 1);
   return { messages: rows.slice(0, PAGE).reverse().map(out), more: rows.length > PAGE };
 }
 
@@ -69,13 +80,19 @@ export async function sendChat(me: Member, raw: unknown) {
       and not exists (select 1 from public.chat_messages c where f.id = any(c.images))`;
     if (ok.length !== v.img.length) throw new HttpError(400, 'One of the images could not be found. Add it again.');
   }
-  const [r] = await sql`insert into public.chat_messages (member_id, kind, body, images) values (${me.id}, ${v.kind}, ${v.body}, ${v.img}) returning *`;
+  const numbers = [...new Set(v.tasks)];
+  if (numbers.length) {
+    const found = await sql`select number from public.tasks where number = any(${numbers}::int[])`;
+    if (found.length !== numbers.length) throw new HttpError(400, 'One of the linked tasks no longer exists. Remove it and send again.');
+  }
+  const [saved] = await sql`insert into public.chat_messages (member_id, kind, body, images, tasks) values (${me.id}, ${v.kind}, ${v.body}, ${v.img}, ${numbers}) returning id`;
+  const message = out((await chatRows({ id: saved.id }, 1))[0]);
   const from = me.name || me.email.split('@')[0];
   const text = Array.from(v.body.replace(/\s+/g, ' '));
-  const body = text.length > 160 ? text.slice(0, 159).join('') + '…' : text.join('') || (v.img.length > 1 ? `Sent ${v.img.length} images` : 'Sent an image');
+  const body = text.length > 160 ? text.slice(0, 159).join('') + '…' : text.join('') || (message.tasks.length ? Array.from(`Linked TB-${message.tasks[0].id}: ${message.tasks[0].t}`).slice(0, 160).join('') : v.img.length > 1 ? `Sent ${v.img.length} images` : 'Sent an image');
   const others = await sql`select id from public.team_members where active and id <> ${me.id}`;
   for (const m of others) pushLater(m.id, { title: v.kind === 'update' ? `${from} posted a work update` : `${from} in Team chat`, body, url: '/#chat', tag: 'chat' });
-  return out(r);
+  return message;
 }
 
 /** Only the person who wrote a message can delete it. Its images go with it. */
