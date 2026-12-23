@@ -7,23 +7,24 @@
 <meta name="thirdbots-workspace" content="https://team.thirdbots.com">
 <script>try{if(!localStorage.getItem('tb-site'))document.documentElement.classList.add('tb-wait')}catch(e){}setTimeout(function(){document.documentElement.classList.toggle('tb-wait',false)},1500)</script>
 <script>try{var q=location.search.indexOf('intro')>-1;if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/privacy|terms|data-deletion/.test(location.hash)&&(q||!sessionStorage.getItem('tb-intro')))document.documentElement.classList.add('tb-intro')}catch(e){}</script>
-<title>Thirdbots | AI agents for business</title>
-<meta name="description" content="Thirdbots builds AI agents for business. ZeroLeak agents learn how your business works and take the repeat work off your team.">
+<script>/* old links to the legal pages, like /#privacy, open the real pages */(function(){var h=location.hash.slice(1),P={p:'privacy',t:'terms',d:'data-deletion'},m=/^([ptd])-(.+)/.exec(h);if(h==='privacy'||h==='terms'||h==='data-deletion')location.replace('/'+h);else if(m)location.replace('/'+P[m[1]]+'#'+m[2])})()</script>
+<title>Thirdbots | AI agents for WhatsApp, bookings and leads</title>
+<meta name="description" content="Thirdbots builds AI agents that answer customers on WhatsApp, book appointments, follow up leads and take the repeat work off your team.">
 <link rel="canonical" href="https://thirdbots.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Thirdbots">
 <meta name="application-name" content="Thirdbots">
 <meta property="og:url" content="https://thirdbots.com/">
-<meta property="og:title" content="Thirdbots | AI agents for business">
-<meta property="og:description" content="Thirdbots builds AI agents for business. ZeroLeak agents learn how your business works and take the repeat work off your team.">
+<meta property="og:title" content="Thirdbots | AI agents for WhatsApp, bookings and leads">
+<meta property="og:description" content="Thirdbots builds AI agents that answer customers on WhatsApp, book appointments, follow up leads and take the repeat work off your team.">
 <meta property="og:image" content="https://thirdbots.com/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Thirdbots: AI agents and automation, built for business.">
 <meta name="twitter:image" content="https://thirdbots.com/og-image.png">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Thirdbots","alternateName":"thirdbots.com","url":"https://thirdbots.com/"}</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Thirdbots","url":"https://thirdbots.com/","logo":"https://thirdbots.com/icon-512.png","email":"support@thirdbots.com","sameAs":["https://www.instagram.com/thirdbots/"]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","@id":"https://thirdbots.com/#website","publisher":{"@id":"https://thirdbots.com/#org"},"name":"Thirdbots","alternateName":"thirdbots.com","url":"https://thirdbots.com/"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","@id":"https://thirdbots.com/#org","name":"Thirdbots","description":"Thirdbots builds AI agents that answer customers on WhatsApp, book appointments, follow up leads and take the repeat work off your team.","url":"https://thirdbots.com/","logo":"https://thirdbots.com/icon-512.png","email":"support@thirdbots.com","sameAs":["https://www.instagram.com/thirdbots/"]}</script>
 <meta name="claude:search" content="Thirdbots website in a calm editorial style: warm ivory background, near-black ink, serif headlines, the Thirdbots three-circle mark and one dark pill button. One AI agent service, coming soon: ZeroLeak agents for business work. Sections: service cards, three working principles, FAQ, and a dark contact form. Footer links to privacy policy, terms of service and data deletion pages.">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -365,33 +366,6 @@ html{scroll-behavior:auto}
 .rv{opacity:1;transform:none}
 *,*:before,*:after{animation:none!important;transition:none!important}
 }
-.doc{padding:150px var(--pad) clamp(80px,10vw,140px)}
-.doc .in{max-width:760px;margin:0 auto}
-.doc .kick{margin-bottom:18px}
-.doc h1{font-size:clamp(48px,6.4vw,88px)}
-.doc .upd{color:var(--mu2);font-size:15px;margin-top:20px}
-.doc .intro{font-size:19px;color:var(--mu);margin-top:28px}
-.doc nav.toc{margin:40px 0 0;padding:22px 24px;border-radius:16px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);display:grid;gap:6px;font-size:15px}
-.doc nav.toc a{color:var(--mu);text-decoration:none}.doc nav.toc a:hover{color:var(--ink)}
-.doc h2{font-size:clamp(28px,2.8vw,38px);margin:56px 0 14px;scroll-margin-top:100px}
-.doc p,.doc li{color:#3d3b37}
-.doc p+p{margin-top:14px}
-.doc ul{padding-left:20px;margin:12px 0 0;display:grid;gap:8px}
-.doc a{text-underline-offset:3px}
-.doc .note{margin-top:56px;padding:22px 24px;border-radius:16px;background:#efece5;font-size:15px;color:var(--mu)}
-.doc form{margin-top:24px;background:var(--card);border:0;box-shadow:inset 0 0 0 1px var(--line);color:var(--ink)}
-.doc form label,.doc form legend{color:var(--mu)}
-.doc form input[type=text],.doc form input[type=email],.doc form textarea{background:#fff;border-color:var(--line2);color:var(--ink)}
-.doc form input::placeholder,.doc form textarea::placeholder{color:#a8a59e}
-.doc form input:focus,.doc form textarea:focus{border-color:var(--ink)}
-.doc .chips span{border-color:var(--line2);color:var(--ink)}
-.doc .chips input:checked+span{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.doc .err{color:#b4472a}
-.doc .done p{color:var(--mu)}
-.doc pre{background:#f3f1ec;border-color:var(--line);color:var(--ink)}
-.doc .b-ghost2{box-shadow:inset 0 0 0 1px var(--line2);background:transparent}
-.back{display:inline-block;margin-bottom:34px;font-size:15px;color:var(--mu);text-decoration:none}.back:hover{color:var(--ink)}
-body.in-doc main>section{display:none}body.in-doc main>.view.on{display:block}
 </style>
 </head>
 <body>
@@ -434,9 +408,9 @@ body.in-doc main>section{display:none}body.in-doc main>.view.on{display:block}
         <div class="art p1" aria-hidden="true"><div class="card ag"><div class="r"><b></b>ZeroLeak agent</div><div class="feed"><div class="m u">I want to book a game slot for Saturday.</div><div class="m a">Sure! These slots are open on Saturday:<span class="qr"><span>4:00 PM</span><span class="sel">6:00 PM</span><span>8:00 PM</span></span></div><div class="m u">Book 6 PM for 4 players.</div><div class="m a">Done ✓ Court 2 is booked for Saturday at 6 PM. Confirmation sent on WhatsApp.</div></div></div></div>
         <div class="body">
           <div class="tt"><h3>ZeroLeak</h3><span class="tag dk">Launching soon</span></div>
-          <p class="lede">Our AI agent service. Agents that learn how your business works and handle the repeat work for you.</p>
+          <p class="lede">Our AI agents answer customers on WhatsApp, book appointments, follow up leads and handle the repeat work for you.</p>
           <ul><li>Built around your workflows</li><li>Connected to the tools you already use</li><li>Tested on real cases before launch</li><li>Watched and improved after</li></ul>
-          <div class="bt"><a class="btn b-ink" href="#contact" data-svc="ZeroLeak" data-wait="ZeroLeak">Join the waitlist <svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h10M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
+          <div class="bt"><a class="btn b-ink" href="#contact" data-svc="ZeroLeak" data-wait="ZeroLeak">Join the waitlist <svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h10M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a class="btn b-ghost" href="/zeroleak">See what it does</a></div>
         </div>
       </article>
     </div>
@@ -490,7 +464,7 @@ body.in-doc main>section{display:none}body.in-doc main>.view.on{display:block}
   <div class="wrap ct">
     <div>
       <h2 id="h-ct">Let's put AI to work for you.</h2>
-      <p class="lede">An AI agent for your team, or a website built by agents. Tell us a little about your business and a person from Thirdbots replies with questions or a first plan.</p>
+      <p class="lede">An AI agent for your team, built around how you work. Tell us a little about your business and a person from Thirdbots replies with questions or a first plan.</p>
       <a class="mail" href="mailto:support@thirdbots.com">support@thirdbots.com</a>
     </div>
     <form id="form" novalidate>
@@ -513,110 +487,6 @@ body.in-doc main>section{display:none}body.in-doc main>.view.on{display:block}
     </form>
   </div>
 </section>
-<section class="doc view" id="privacy" hidden aria-label="privacy"><article class="in">
-<a class="back" href="#top">← Back to home</a>
-
-<span class="kick">Legal</span>
-<h1 tabindex="-1">Privacy policy</h1>
-<p class="upd">Last updated 13 December 2026</p>
-<p class="intro">This policy explains what personal information Thirdbots collects, why we collect it, and the choices you have. It covers this website and our AI agent service, ZeroLeak.</p>
-<nav class="toc" aria-label="On this page"><a href="#p-who-we-are">Who we are</a><a href="#p-what-we-collect">What we collect</a><a href="#p-how-we-use-it">How we use it</a><a href="#p-legal-bases">Legal bases</a><a href="#p-who-we-share-it-with">Who we share it with</a><a href="#p-international-transfers">International transfers</a><a href="#p-how-long-we-keep-it">How long we keep it</a><a href="#p-your-rights">Your rights</a><a href="#p-security">Security</a><a href="#p-cookies">Cookies</a><a href="#p-children">Children</a><a href="#p-changes-to-this-policy">Changes to this policy</a></nav>
-<h2 id="p-who-we-are">Who we are</h2>
-<p>Thirdbots ("we", "us") is a studio that builds AI agents for businesses. For any privacy question, contact us at <a href="mailto:support@thirdbots.com">support@thirdbots.com</a>.</p>
-<h2 id="p-what-we-collect">What we collect</h2>
-<ul><li><b>Information you send us.</b> When you write to us or use the brief form, we receive your name, email address, the service you're interested in, your timing and anything you write about your project. The form on this site doesn't store anything itself: it prepares an email that you choose to send.</li><li><b>Project information.</b> When we work together, we handle the files, content, account access and business information you share so we can deliver the work.</li><li><b>ZeroLeak data.</b> When a ZeroLeak agent runs for your business, it may process data from the tools you connect, such as emails, documents, orders or customer records. We process this only to run the agent for you.</li><li><b>Basic technical data.</b> Like most websites, the servers that host this site and the font service it uses may receive your IP address and browser details when the page loads.</li></ul>
-<h2 id="p-how-we-use-it">How we use it</h2>
-<ul><li>To reply to you and prepare a plan or quote</li><li>To deliver, support and improve the services you hired us for</li><li>To run, test and monitor ZeroLeak agents for your business</li><li>To send invoices and keep the business records the law requires</li><li>To keep our services secure and prevent misuse</li></ul><p>We don't sell your personal information, and we don't use your business data to train AI models for other customers.</p>
-<h2 id="p-legal-bases">Legal bases</h2>
-<p>Where data protection law requires a legal basis, we rely on: carrying out a contract with you or taking steps before one; our legitimate interest in running and improving our business; meeting legal obligations; and your consent where we ask for it. You can withdraw consent at any time.</p>
-<h2 id="p-who-we-share-it-with">Who we share it with</h2>
-<p>We share information only with service providers that help us run Thirdbots, such as hosting, email, file storage, payment and AI model providers, and only as far as they need it to provide their service. They must protect it and may not use it for their own purposes. We may also disclose information if the law requires it, or as part of a merger or sale of the business, in which case this policy continues to apply.</p>
-<h2 id="p-international-transfers">International transfers</h2>
-<p>Some of our providers may store or process data outside your country. Where that happens, we use appropriate safeguards, such as standard contractual clauses, to protect it.</p>
-<h2 id="p-how-long-we-keep-it">How long we keep it</h2>
-<p>We keep enquiries for up to 24 months unless we start working together. Project and ZeroLeak data are kept for as long as the engagement lasts and then deleted or returned to you, unless you ask us to keep them. Invoices and accounting records are kept for as long as tax law requires.</p>
-<h2 id="p-your-rights">Your rights</h2>
-<p>Depending on where you live, you may have the right to access, correct, delete or export your personal information, to object to or restrict how we use it, and to complain to your local data protection authority. To use any of these rights, email <a href="mailto:support@thirdbots.com">support@thirdbots.com</a>. To delete your data, see our <a href="#data-deletion">data deletion page</a>. We reply within 30 days.</p>
-<h2 id="p-security">Security</h2>
-<p>We use access controls, encryption in transit and least-privilege access to protect your information. No system is perfectly secure, so if we ever learn of a breach that affects you, we'll tell you promptly.</p>
-<h2 id="p-cookies">Cookies</h2>
-<p>This website doesn't use advertising or tracking cookies. If we add analytics in the future, we'll update this policy and ask for consent where the law requires it.</p>
-<h2 id="p-children">Children</h2>
-<p>Our services are for businesses and are not directed at children under 16. We don't knowingly collect their personal information.</p>
-<h2 id="p-changes-to-this-policy">Changes to this policy</h2>
-<p>We may update this policy as our services change. We'll change the date at the top of this page, and tell clients directly about important changes.</p>
-
-<p class="note">This page explains our practices in plain language. If anything here is unclear, write to <a href="mailto:support@thirdbots.com">support@thirdbots.com</a> and a person will answer.</p>
-</article></section>
-<section class="doc view" id="terms" hidden aria-label="terms"><article class="in">
-<a class="back" href="#top">← Back to home</a>
-
-<span class="kick">Legal</span>
-<h1 tabindex="-1">Terms of service</h1>
-<p class="upd">Last updated 13 December 2026</p>
-<p class="intro">These terms apply when you use this website or hire Thirdbots for a ZeroLeak AI agent. A written quote or agreement for your project sits alongside these terms. If the two differ, the quote or agreement wins.</p>
-<nav class="toc" aria-label="On this page"><a href="#t-using-this-website">Using this website</a><a href="#t-quotes-and-projects">Quotes and projects</a><a href="#t-payment">Payment</a><a href="#t-your-responsibilities">Your responsibilities</a><a href="#t-websites">Ownership of work</a><a href="#t-zeroleak-ai-agents">ZeroLeak AI agents</a><a href="#t-confidentiality">Confidentiality</a><a href="#t-warranties">Warranties</a><a href="#t-limitation-of-liability">Limitation of liability</a><a href="#t-ending-a-project">Ending a project</a><a href="#t-changes-and-contact">Changes and contact</a></nav>
-<h2 id="t-using-this-website">Using this website</h2>
-<p>You may browse this site and contact us for your own business purposes. Please don't misuse it, try to break its security, or copy its content or design to pass off as your own.</p>
-<h2 id="t-quotes-and-projects">Quotes and projects</h2>
-<p>Every project starts with a written quote that sets out the scope, timeline, price and payment schedule. Work begins once you accept the quote and pay any deposit it lists. Changes to the scope after that are quoted separately before we do them.</p>
-<h2 id="t-payment">Payment</h2>
-<p>Invoices are due within the time stated on them. If a payment is late, we may pause work until it's paid. Prices exclude taxes unless the quote says otherwise.</p>
-<h2 id="t-your-responsibilities">Your responsibilities</h2>
-<p>You agree to give us accurate information, timely feedback and the content, access and approvals we need. You confirm that you have the right to share anything you send us, and that it doesn't break the law or anyone else's rights.</p>
-<h2 id="t-websites">Ownership of work</h2>
-<p>Once you've paid in full, you own the code, files, content and agent setups we create for you, apart from third-party software, fonts, images or platforms, which stay under their own licences. We may show the finished work in our portfolio unless you ask us not to.</p>
-<h2 id="t-zeroleak-ai-agents">ZeroLeak AI agents</h2>
-<ul><li>ZeroLeak agents use AI models, which can make mistakes. You're responsible for reviewing important outputs and for decisions made using them.</li><li>You decide which tools and data an agent can reach, and you must have the right to let it access them.</li><li>We process your data only to run the agent for you, as described in our <a href="#privacy">privacy policy</a>.</li><li>Agents depend on third-party services, such as AI model providers and the tools you connect. We aren't responsible for their outages or changes, but we'll help you work around them.</li><li>ZeroLeak is launching soon. Its specific plans, features and service levels will be set out in your quote or agreement.</li></ul>
-<h2 id="t-confidentiality">Confidentiality</h2>
-<p>We keep your non-public business information confidential and use it only to deliver our work. You do the same for our non-public methods and pricing.</p>
-<h2 id="t-warranties">Warranties</h2>
-<p>We'll do the work with reasonable skill and care. Apart from that, our services are provided as described in your quote, without other promises, to the extent the law allows.</p>
-<h2 id="t-limitation-of-liability">Limitation of liability</h2>
-<p>To the extent the law allows, we aren't liable for indirect or consequential losses, such as lost profits or lost data. Our total liability for a project is limited to the amount you paid us for that project. Nothing in these terms limits liability that can't be limited by law.</p>
-<h2 id="t-ending-a-project">Ending a project</h2>
-<p>Either of us can end a project with written notice if the other seriously breaks these terms and doesn't fix it within 14 days. You pay for work done up to that point, and we hand over the finished parts you've paid for.</p>
-<h2 id="t-changes-and-contact">Changes and contact</h2>
-<p>We may update these terms from time to time. The version on this page applies to new projects from the date at the top. Questions about these terms go to <a href="mailto:support@thirdbots.com">support@thirdbots.com</a>.</p>
-
-<p class="note">This page explains our practices in plain language. If anything here is unclear, write to <a href="mailto:support@thirdbots.com">support@thirdbots.com</a> and a person will answer.</p>
-</article></section>
-<section class="doc view" id="data-deletion" hidden aria-label="data deletion"><article class="in">
-<a class="back" href="#top">← Back to home</a>
-
-<span class="kick">Legal</span>
-<h1 tabindex="-1">Delete your data</h1>
-<p class="upd">Last updated 13 December 2026</p>
-<p class="intro">You can ask Thirdbots to delete the personal information we hold about you at any time. This page explains how, what happens next and what we may need to keep.</p>
-<nav class="toc" aria-label="On this page"><a href="#d-how-to-ask">How to ask</a><a href="#d-what-we-delete">What we delete</a><a href="#d-what-happens-next">What happens next</a><a href="#d-what-we-may-need-to-keep">What we may need to keep</a><a href="#d-if-you-connected-your-accounts">If you connected your accounts</a></nav>
-<h2 id="d-how-to-ask">How to ask</h2>
-<p>Use the form below or email <a href="mailto:support@thirdbots.com">support@thirdbots.com</a> with the subject "Data deletion request". Send it from the email address you used with us, so we can confirm the request is really from you.</p><form id="dform" novalidate>
-<div class="fields">
-<div class="r2"><div class="f"><label for="dn">Your name</label><input id="dn" type="text" autocomplete="name" placeholder="Alex Moreno"></div>
-<div class="f"><label for="de">Email you used with us</label><input id="de" type="email" autocomplete="email" placeholder="alex@company.com"></div></div>
-<fieldset><legend>What should we delete?</legend><div class="chips">
-<label><input type="radio" name="scope" value="All my data" checked><span>All my data</span></label>
-<label><input type="radio" name="scope" value="Enquiry and emails only"><span>Enquiry and emails only</span></label>
-<label><input type="radio" name="scope" value="ZeroLeak agent data"><span>ZeroLeak agent data</span></label>
-</div></fieldset>
-<div class="f"><label for="dm">Anything else we should know (optional)</label><textarea id="dm" placeholder="For example, a company name or project we worked on"></textarea></div>
-<p class="err" id="derr" role="alert"></p>
-<div><button class="btn b-ink" type="submit">Prepare my request</button></div>
-</div>
-<div class="done"><h3>Your request is ready.</h3><p>Send it with Gmail so we can confirm it's really you.</p><pre id="dsum"></pre>
-<div class="row"><a class="btn b-ink" id="dmail" href="mailto:support@thirdbots.com">Send with Gmail</a><button class="btn b-ghost2" type="button" id="dedit">Edit</button></div></div>
-</form>
-<h2 id="d-what-we-delete">What we delete</h2>
-<ul><li>Your enquiries, briefs and emails with us</li><li>Your contact details in our records</li><li>Project files and content you shared with us</li><li>Data a ZeroLeak agent processed or stored for your business, including connections to your tools</li></ul>
-<h2 id="d-what-happens-next">What happens next</h2>
-<ul><li>We confirm we've received your request within 3 working days.</li><li>We may ask one question to confirm your identity.</li><li>We complete the deletion within 30 days and email you when it's done.</li><li>Copies in backups are removed when those backups expire, within a further 90 days.</li></ul>
-<h2 id="d-what-we-may-need-to-keep">What we may need to keep</h2>
-<p>We may keep a limited record where the law requires it, such as invoices and accounting records kept for tax purposes, or records needed to resolve a dispute. We keep only what's necessary and delete it once we no longer have to keep it.</p>
-<h2 id="d-if-you-connected-your-accounts">If you connected your accounts</h2>
-<p>If you connected tools such as email, calendars or social accounts to a ZeroLeak agent, you can also remove its access directly in those services' settings. That stops new data reaching the agent straight away, and we'll delete what it already holds when you ask.</p>
-
-<p class="note">This page explains our practices in plain language. If anything here is unclear, write to <a href="mailto:support@thirdbots.com">support@thirdbots.com</a> and a person will answer.</p>
-</article></section>
 </main>
 
 <dialog id="wl" aria-labelledby="wl-h">
@@ -641,13 +511,13 @@ body.in-doc main>section{display:none}body.in-doc main>.view.on{display:block}
 <footer>
   <div class="ft">
     <div><span class="logo"><svg viewBox="0 0 3803 1527" aria-hidden="true"><use href="#tb-mark" x="-492" y="-499" width="4792" height="2560"/></svg><span>Thirdbots</span></span><p>AI agents for growing businesses.</p><div class="soc"><a href="https://www.instagram.com/thirdbots/" target="_blank" rel="noopener" aria-label="Thirdbots on Instagram"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1" fill="currentColor" stroke="none"/></svg><span>@thirdbots</span></a></div></div>
-    <div><h4>Services</h4><ul><li><a href="#services">ZeroLeak</a></li></ul></div>
+    <div><h4>Services</h4><ul><li><a href="/zeroleak">ZeroLeak</a></li></ul></div>
     <div><h4>Company</h4><ul><li><a href="#approach">Approach</a></li><li><a href="#about">Our team</a></li><li><a href="#faq">FAQ</a></li></ul></div>
-    <div><h4>Legal</h4><ul><li><a href="#privacy">Privacy policy</a></li><li><a href="#terms">Terms of service</a></li><li><a href="#data-deletion">Data deletion</a></li></ul></div>
+    <div><h4>Legal</h4><ul><li><a href="/privacy">Privacy policy</a></li><li><a href="/terms">Terms of service</a></li><li><a href="/data-deletion">Data deletion</a></li></ul></div>
     <div><h4>Contact</h4><ul><li><a href="#contact">Book a call</a></li><li><a href="mailto:support@thirdbots.com">support@thirdbots.com</a></li></ul></div>
   </div>
   <div class="word" aria-hidden="true">Thirdbots</div>
-  <div class="legal"><span>© <span id="yr">2026</span> Thirdbots</span><span><a href="#privacy">Privacy</a> · <a href="#terms">Terms</a> · <a href="#data-deletion">Data deletion</a></span></div>
+  <div class="legal"><span>© <span id="yr">2026</span> Thirdbots</span><span><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/data-deletion">Data deletion</a></span></div>
 </footer>
 
 <script>
@@ -773,22 +643,6 @@ if(!RM&&'IntersectionObserver' in window){
  })();
 })();
 
-/* legal pages live inside this page: #privacy, #terms, #data-deletion */
-const f=$('#dform');f.addEventListener('submit',e=>{e.preventDefault();const n=$('#dn').value.trim(),m=$('#de').value.trim(),x=$('#dm').value.trim(),err=$('#derr');
-if(!n){err.textContent='Add your name.';$('#dn').focus();return}
-if(!/^\S+@\S+\.\S+$/.test(m)){err.textContent='That email address looks incomplete.';$('#de').focus();return}
-err.textContent='';const sc=document.querySelector('input[name=scope]:checked').value;
-const subj='Data deletion request',body='Please delete my personal data.\n\nName: '+n+'\nEmail: '+m+'\nScope: '+sc+(x?'\n\nDetails: '+x:'');
-$('#dsum').textContent='To: '+(window.THIRDBOTS_EMAIL||'support@thirdbots.com')+'\nSubject: '+subj+'\n\n'+body;$('#dmail').href='mailto:'+(window.THIRDBOTS_EMAIL||'support@thirdbots.com')+'?subject='+encodeURIComponent(subj)+'&body='+encodeURIComponent(body);f.classList.add('sent')});
-$('#dedit').addEventListener('click',()=>f.classList.remove('sent'));
-function route(){
- const hash=decodeURIComponent(location.hash.slice(1));const el=hash&&document.getElementById(hash);const view=el&&el.closest('.view');
- $$('.view').forEach(v=>{v.hidden=v!==view;v.classList.toggle('on',v===view)});
- const was=document.body.classList.contains('in-doc');document.body.classList.toggle('in-doc',!!view);
- if(view){if(el===view){scrollTo(0,0);view.querySelector('h1').focus({preventScroll:true})}else el.scrollIntoView()}
- else if(was&&el)el.scrollIntoView();
-}
-addEventListener('hashchange',route);route();
 }
 </script>
 <script>

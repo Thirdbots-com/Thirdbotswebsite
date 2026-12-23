@@ -52,6 +52,7 @@
   document.head.appendChild(t);
 
   const $ = (s, el = document) => el.querySelector(s);
+  const HOME = !$('meta[name="thirdbots-page"]'); // other pages keep their own title, description and text
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const slug = (s) => String(s).toLowerCase().replace(/&[a-z]+;/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -146,8 +147,8 @@
     const foot = $('footer p');
     if (tag && foot) foot.textContent = tag;
     const seo = st.seo || {};
-    if (seo.title && $('.hero')) document.title = seo.title; // home page only; policy pages keep their own title
-    if (seo.description) $('meta[name=description]')?.setAttribute('content', seo.description);
+    if (seo.title && HOME) document.title = seo.title;
+    if (seo.description && HOME) $('meta[name=description]')?.setAttribute('content', seo.description);
     const so = st.social || {};
     const links = [['LinkedIn', so.linkedin], ['X', so.x], ['YouTube', so.youtube]].filter(([, u]) => u && /^https?:\/\//.test(u));
     const list = $$('footer h4').find((h) => h.textContent.trim() === 'Contact')?.nextElementSibling;
@@ -218,13 +219,13 @@
     if (json === last) return;
     last = json;
     try {
-      const hero = site.hero || {};
+      const hero = (HOME && site.hero) || {};
       setText($('.hero h1'), hero.headline);
       if (hero.headline && window.tbSplit) window.tbSplit($('.hero h1'));
       setText($('.hero .lede'), hero.intro);
       setText($('.hero .cta .btn'), hero.cta);
-      if (Array.isArray(site.services)) renderServices(site.services);
-      applySections(site.sections);
+      if (HOME && Array.isArray(site.services)) renderServices(site.services);
+      if (HOME) applySections(site.sections);
       applySettings(site.settings);
       applyPages(site.pages);
       if (location.hash.length > 1) { const el = document.getElementById(decodeURIComponent(location.hash.slice(1))); if (el && !el.closest('.view')) el.scrollIntoView(); }
