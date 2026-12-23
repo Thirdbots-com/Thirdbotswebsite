@@ -367,10 +367,13 @@ html{scroll-behavior:auto}
 *,*:before,*:after{animation:none!important;transition:none!important}
 }
 </style>
+<meta name="theme-color" content="#08090b">
+<link rel="stylesheet" href="/dark.css">
 </head>
 <body>
+<canvas id="net" aria-hidden="true"></canvas>
 <div id="intro" aria-hidden="true"><div class="ib"></div>
-<svg viewBox="0 0 3803 1527"><defs><filter id="tb-goo" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse" x="-2500" y="-2500" width="8800" height="6500"><feGaussianBlur stdDeviation="140"/><feColorMatrix values="0 0 0 0 .0784  0 0 0 0 .0784  0 0 0 0 .0745  0 0 0 26 -10"/></filter></defs>
+<svg viewBox="0 0 3803 1527"><defs><filter id="tb-goo" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse" x="-2500" y="-2500" width="8800" height="6500"><feGaussianBlur stdDeviation="140"/><feColorMatrix values="0 0 0 0 .953  0 0 0 0 .957  0 0 0 0 .965  0 0 0 26 -10"/></filter></defs>
 <g class="goo" filter="url(#tb-goo)" fill="currentColor"><circle r="463"/><circle r="463"/><circle r="463"/></g>
 <use class="mk" href="#tb-mark" x="-492" y="-499" width="4792" height="2560" opacity="0"/></svg>
 <div class="skip">Tap to skip</div></div>
@@ -693,6 +696,7 @@ box.addEventListener('click',finish);addEventListener('keydown',finish,{once:tru
 setTimeout(()=>{if(!done)finish()},4500);
 })();
 </script>
+<script src="/network.js"></script>
 <script src="site-connect.js"></script>
 </body>
 </html>

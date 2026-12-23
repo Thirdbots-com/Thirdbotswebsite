@@ -1,0 +1,61 @@
+/* Obsidian and titanium. Loaded after each page's own styles, on every page. */
+:root{--bg:#08090b;--card:#0f1216;--ink:#f3f4f6;--mu:#a9b0b9;--mu2:#8b9daf;--line:rgba(196,202,210,.14);--line2:rgba(196,202,210,.28);--dk:transparent;--dmu:#a9b0b9;--dline:rgba(196,202,210,.18);--gold:#c5a779;color-scheme:dark}
+/* these parts write in the "background" colour, so the pair is swapped inside them */
+.dark,footer,#wl{--bg:#f3f4f6;--ink:#08090b}
+html{background:#08090b}
+body{background:transparent}
+::selection{background:#c4cad2;color:#08090b}
+#net{position:fixed;left:0;top:0;width:100%;height:100vh;height:100lvh;z-index:-1;pointer-events:none;display:block}
+
+/* top of the page: same centred layout, only the colours change */
+.hero:before{display:none}
+.hero h1{color:#fff}
+.hero .lede,.hero .kick{color:#c4cad2}
+
+/* menu and buttons */
+.nav.sc{background:rgba(8,9,11,.82)}
+.menu{background:#0b0d10}
+.b-ink:hover,.b-light:hover{background:#c4cad2}
+.dark .b-light,#wl .b-light{background:#f3f4f6;color:#08090b}
+.b-ghost{background:rgba(15,18,22,.5)}
+.tag.dk{background:rgba(197,167,121,.1);color:#d9c19a;box-shadow:inset 0 0 0 1px rgba(197,167,121,.45)}
+
+/* service card and the example chat */
+.sv{background:rgba(15,18,22,.9)}
+.svs .sv:hover{box-shadow:inset 0 0 0 1px var(--line2),0 34px 80px -34px rgba(0,0,0,.9)}
+.sv li{color:#c4cad2}.sv li:before{background:#8b9daf}
+.p1,.p2,.p3{background:radial-gradient(60% 80% at 22% 8%,#39414b 0,transparent 62%),radial-gradient(60% 70% at 92% 100%,#2a3038 0,transparent 66%),#14181d;background-size:170% 170%}
+.art .card{background:#0b0d10;box-shadow:0 4cqw 10cqw -4cqw #000,0 0 0 1px rgba(196,202,210,.16)}
+.art.gen span{color:#c4cad2}
+.ag .m.a{background:#1a1f25;color:#e6e9ed}
+.ag .qr span{box-shadow:inset 0 0 0 1px rgba(196,202,210,.3)}
+.ag .r b{background:#8b9daf}
+.ag .dots i,.ag .ty i{background:#8b9daf}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(139,157,175,.55)}70%,100%{box-shadow:0 0 0 1.6cqw rgba(139,157,175,0)}}
+
+/* thin silver lines over each point */
+.pr div,.ab .story,.mate{border-top-color:transparent;background:linear-gradient(90deg,#c4cad2,rgba(196,202,210,.16) 70%) 0 0/100% 1px no-repeat}
+.mate .av,.mate:nth-child(n) .av{background:radial-gradient(circle at 32% 24%,#59626d,#20262d 58%,#111419);color:#f3f4f6;box-shadow:inset 0 0 0 1px rgba(196,202,210,.3)}
+
+/* contact, waitlist and footer */
+form{background:rgba(15,18,22,.92)}
+.dark form input[type=text],.dark form input[type=email],.dark textarea,#wl input{background:rgba(196,202,210,.05)}
+input::placeholder,textarea::placeholder{color:#858d97}
+input:focus,textarea:focus{border-color:#8b9daf}
+#wl form{background:#111419;box-shadow:0 40px 90px -30px #000}
+#wl::backdrop{background:rgba(5,6,8,.72)}
+#wl .ok .tick{background:#5d7187}
+.dark :focus-visible,footer :focus-visible,#wl :focus-visible{outline-color:#c4cad2}
+.word{color:transparent;background:linear-gradient(180deg,#252b32,#0d1013 86%);-webkit-background-clip:text;background-clip:text}
+
+/* legal pages */
+.doc p,.doc li{color:#c0c6ce}
+.doc .note{background:#111419}
+.doc nav.toc,.doc form{background:rgba(15,18,22,.92)}
+.doc form input[type=text],.doc form input[type=email],.doc form textarea{background:#0b0d10}
+.doc form input::placeholder,.doc form textarea::placeholder{color:#858d97}
+.doc pre{background:#0b0d10}
+.doc .err{color:#f0a98f}
+
+/* small phones: the email in the footer stays inside the screen */
+@media(max-width:400px){.ft{gap:32px 16px}.ft a{font-size:13px;overflow-wrap:anywhere}}
