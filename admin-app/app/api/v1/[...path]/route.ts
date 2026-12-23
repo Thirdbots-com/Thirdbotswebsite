@@ -7,6 +7,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { ZodError } from 'zod';
 import { HttpError, requireMember, type Member, type Role } from '@/lib/member';
 import * as D from '@/lib/data';
+import * as P from '@/lib/push';
 
 type Ctx = { me: Member; body: any; params: string[]; url: URL };
 type Handler = (c: Ctx) => Promise<unknown>;
@@ -39,6 +40,11 @@ const routes: RouteDef[] = [
 
   ['POST', 'checkins', 'member', ({ me, body }) => D.postCheckin(me, body?.body)],
   ['POST', 'inbox/read', 'member', ({ me }) => D.markNotificationsRead(me)],
+
+  ['GET', 'push', 'member', () => P.pushKey()],
+  ['POST', 'push', 'member', ({ me, body }) => P.subscribe(me, body)],
+  ['POST', 'push/off', 'member', ({ me, body }) => P.unsubscribe(me, body)],
+  ['POST', 'push/test', 'member', ({ me }) => P.sendTest(me)],
 
   ['POST', 'docs', 'member', ({ me, body }) => D.createDoc(me, body)],
   ['PATCH', 'docs/:id', 'member', ({ me, body, params }) => D.updateDoc(me, params[0], body)],

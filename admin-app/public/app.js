@@ -87,6 +87,72 @@ function meCard() {
 }
 const R = {}, A = {};
 
+/* ---------- Notifications on this device ---------- */
+/* push.state: checking, off, on, blocked (in browser settings), install (iPhone: add to Home Screen first), none (not supported). */
+const push = { state: 'checking', reg: null, busy: false };
+const b64bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function initPush() {
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) push.state = /iPhone|iPad/.test(navigator.userAgent) ? 'install' : 'none';
+    else {
+      await navigator.serviceWorker.register('/sw.js');
+      push.reg = await navigator.serviceWorker.ready;
+      const sub = await push.reg.pushManager.getSubscription();
+      push.state = Notification.permission === 'denied' ? 'blocked' : sub && Notification.permission === 'granted' ? 'on' : 'off';
+      if (push.state === 'on') await api('POST', 'push', sub.toJSON()); // keeps this device tied to whoever is signed in
+    }
+  } catch (e) { console.error(e); push.state = push.reg ? 'off' : 'none' }
+  drawPush();
+}
+async function pushOn() {
+  if (push.busy) return; push.busy = true; drawPush();
+  try {
+    const ok = await Notification.requestPermission();
+    if (ok !== 'granted') { push.state = ok === 'denied' ? 'blocked' : 'off'; return }
+    const { key } = await api('GET', 'push');
+    const sub = await push.reg.pushManager.getSubscription() || await push.reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64bytes(key) });
+    await api('POST', 'push', sub.toJSON());
+    push.state = 'on'; toast('Notifications are on for this device');
+  } catch (e) { push.state = 'off'; fail(e) } finally { push.busy = false; drawPush() }
+}
+/* Takes this device off the list. Also runs at sign-out, so a shared computer doesn't keep getting someone's tasks. */
+async function pushOff() {
+  const sub = await push.reg?.pushManager.getSubscription();
+  if (sub) { await api('POST', 'push/off', { endpoint: sub.endpoint }); await sub.unsubscribe() }
+  push.state = 'off';
+}
+const pushLater = () => { try { return localStorage.getItem('tb-push-later') === '1' } catch (_) { return false } };
+function drawPush() {
+  const box = $('#pushbox'); if (!box) return;
+  const home = box.dataset.at === 'home', s = push.state;
+  if (s === 'checking' || (home && (s !== 'off' || pushLater()))) { box.innerHTML = ''; return }
+  const [title, text] = {
+    off: ['Get notified about new tasks', 'When someone assigns you a task, this device shows a notification, even when the workspace is closed.'],
+    on: ['Notifications are on for this device', 'You get a notification when someone assigns you a task, even when the workspace is closed.'],
+    blocked: ['Notifications are blocked on this device', 'Allow notifications for team.thirdbots.com in your browser settings, then reload this page.'],
+    install: ['Add the workspace to your Home Screen first', 'On iPhone and iPad: tap Share, then Add to Home Screen. Open Thirdbots from there and turn notifications on.'],
+    none: ['This browser can’t show notifications', 'Open the workspace in Chrome or Edge to turn them on.'],
+  }[s];
+  box.innerHTML = `<div class="card pushc"><span class="av lg" style="background:var(--ink)">${I('bell')}</span><span class="t"><b>${title}</b><small>${text}</small></span><span class="pa">${s === 'off' ? `${home ? '<button class="btn ghost sm" type="button" id="plater">Not now</button>' : ''}<button class="btn sm ink" type="button" id="pon" ${push.busy ? 'disabled' : ''}>${push.busy ? 'Turning on…' : 'Turn on'}</button>` : s === 'on' ? '<button class="btn sm" type="button" id="ptest">Send a test</button><button class="btn ghost sm" type="button" id="poff">Turn off</button>' : ''}</span></div>`;
+  const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn };
+  on('#pon', pushOn);
+  on('#plater', () => { try { localStorage.setItem('tb-push-later', '1') } catch (_) { /* asks again next time */ } drawPush(); toast('You can turn them on later in Inbox') });
+  on('#poff', async () => { try { await pushOff(); toast('Notifications are off for this device') } catch (e) { fail(e) } drawPush() });
+  on('#ptest', async () => { try { await api('POST', 'push/test'); toast('Test sent') } catch (e) { fail(e) } });
+}
+/* Brings in new inbox items and tasks without redrawing the screen, so nothing being typed is lost. */
+async function news() {
+  const n = await api('GET', 'state'); S.inbox = n.inbox;
+  n.tasks.forEach(t => { const old = S.tasks.find(x => x.id === t.id); if (!old) S.tasks.push(t); else if (!pending.has('task-' + t.id) && !running.has('task-' + t.id)) Object.assign(old, t) });
+  counts();
+}
+navigator.serviceWorker?.addEventListener('message', async e => {
+  if (!S || !['news', 'open'].includes(e.data?.type)) return;
+  try { await news() } catch (er) { console.error(er) }
+  if (e.data.type === 'open') { if (location.hash === e.data.hash) go(); else location.hash = e.data.hash }
+  else if (location.hash === '#inbox' && !$('#peek').classList.contains('on')) go();
+});
+
 /* ---------- My day ---------- */
 R.home = () => {
   const open = S.tasks.filter(t => t.s !== 'done');
@@ -101,6 +167,7 @@ R.home = () => {
   ];
   return `<div class="ph"><div><h1>${greet}, ${esc(firstName(ME))}.</h1><p>${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div><button class="btn ink" id="hnew">${I('plus')}New task</button></div>
   <div class="stack">
+  <div id="pushbox" data-at="home"></div>
   <div class="brief"><span class="av lg claudeav">${I('spark')}</span><div><h3>Today at a glance</h3><ul>${brief.map(b => `<li>${b}</li>`).join('')}</ul>
    <div class="row"><button class="btn sm" data-ask="What's pending for the team today? Flag anything overdue.">Ask ${AI} what's pending</button>${nl.length ? `<button class="btn sm" data-ask="Draft short replies to the new leads for me to send.">Draft lead replies</button>` : ''}<a class="btn sm" href="#analytics">Open analytics</a></div></div></div>
   <div class="g21">
@@ -121,6 +188,7 @@ function actRow(a) {
 }
 const trow = t => `<button class="li" type="button" data-task="${t.id}"><span class="st ${t.s}"></span><span class="t"><b>${esc(t.t)}</b><small>TB-${t.id}${PJ[t.pj] ? ' · ' + esc(PJ[t.pj][0]) : ''}</small></span><span class="pr p${t.p}"><i></i><i></i><i></i></span><span class="due ${t.d && t.d < dd(0) && t.s !== 'done' ? 'late' : ''}">${fmt(t.d)}</span>${av(t.a)}</button>`;
 A.home = () => {
+  drawPush();
   $('#hnew').onclick = () => newTask('todo');
   $('#cksave').onclick = async () => { const v = $('#ck').value.trim(); if (!v) return toast('Write a line first'); try { await api('POST', 'checkins', { body: v }); const c = S.checkins.find(c => c.member_id === ME.id); c ? c.body = v : S.checkins.push({ member_id: ME.id, body: v }); toast('Check-in shared with the team'); $('#cksave').textContent = 'Update check-in' } catch (e) { fail(e) } };
 };
@@ -128,8 +196,9 @@ A.home = () => {
 /* ---------- Inbox ---------- */
 const KIND = { mention: ['info', 'Comment'], review: ['', 'Review'], assigned: ['', 'Assigned'], overdue: ['bad', 'Overdue'], lead: ['ok', 'Lead'], system: ['', 'Update'] };
 R.inbox = () => `<div class="ph"><div><h1>Inbox</h1><p>Assignments, reviews, comments and new leads.</p></div>${S.inbox.some(n => !n.read_at) ? '<button class="btn" id="readall">Mark all read</button>' : ''}</div>
+<div id="pushbox" data-at="inbox"></div>
 <div class="card">${S.inbox.map(n => `<div class="li" style="${n.read_at ? 'opacity:.6' : ''}"><span class="av" style="background:#949089">${I(n.kind === 'lead' ? 'user' : 'bell')}</span><span class="t"><b>${esc(n.title)}</b><small>${ago(n.created_at)}</small></span><span class="chip ${KIND[n.kind]?.[0] || ''}">${KIND[n.kind]?.[1] || ''}</span>${n.link ? `<a class="btn sm" href="${esc(n.link)}">Open</a>` : ''}</div>`).join('') || empty('All caught up.', 'When someone assigns you a task or a lead comes in, it shows up here.')}</div>`;
-A.inbox = () => { const b = $('#readall'); if (b) b.onclick = async () => { try { await api('POST', 'inbox/read'); S.inbox.forEach(n => n.read_at = n.read_at || new Date().toISOString()); go() } catch (e) { fail(e) } } };
+A.inbox = () => { drawPush(); const b = $('#readall'); if (b) b.onclick = async () => { try { await api('POST', 'inbox/read'); S.inbox.forEach(n => n.read_at = n.read_at || new Date().toISOString()); go() } catch (e) { fail(e) } } };
 
 /* ---------- Analytics ---------- */
 const AN = {};
@@ -847,8 +916,8 @@ $('#cq').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey
 /* ---------- shell ---------- */
 $('#mbtn').onclick = () => $('#app').classList.toggle('nav');
 $('#sb').addEventListener('click', e => { if (e.target.closest('a,button')) $('#app').classList.remove('nav') });
-$('#signout').onclick = async () => { try { await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }) } finally { location.assign('/sign-in') } };
+$('#signout').onclick = async () => { try { await pushOff().catch(e => console.error(e)); await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }) } finally { location.assign('/sign-in') } };
 addEventListener('hashchange', () => { if (S) go() });
 $('#view').innerHTML = '<p class="muted">Loading your workspace…</p>';
-refresh().catch(e => { $('#view').innerHTML = `<div class="err-banner">${esc(e.message)}</div><button class="btn" onclick="location.reload()">Try again</button>` });
+refresh().then(initPush, e => { $('#view').innerHTML = `<div class="err-banner">${esc(e.message)}</div><button class="btn" onclick="location.reload()">Try again</button>` });
 })();

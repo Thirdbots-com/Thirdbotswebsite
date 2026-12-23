@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { sql } from '@/lib/db';
 import { HttpError, logActivity, canAct, type Member } from '@/lib/member';
+import { pushLater } from '@/lib/push';
 
 /* ---------------- shapes ---------------- */
 
@@ -75,6 +76,13 @@ async function notify(memberId: string, kind: string, title: string, link: strin
   await sql`insert into public.notifications (member_id, kind, title, link) values (${memberId}, ${kind}, ${title}, ${link})`;
 }
 
+/** Tells someone a task is theirs: in their inbox, and on the devices where they turned notifications on. */
+async function notifyAssigned(me: Member, memberId: string, number: number, title: string) {
+  const from = me.name || me.email;
+  await notify(memberId, 'assigned', `${from} assigned you TB-${number}: ${title}`, `#tasks/${number}`);
+  pushLater(memberId, { title: `${from} assigned you a task`, body: `TB-${number}: ${title}`, url: `/#tasks/${number}`, tag: `task-${number}` });
+}
+
 /** New task images must be image uploads not used by a doc or a money entry, so taking one off a task can't delete anything else. */
 async function checkTaskImages(ids: string[], keep: string[] = []) {
   const added = ids.filter((id) => !keep.includes(id));
@@ -95,7 +103,7 @@ export async function createTask(me: Member, raw: Partial<TaskInputT>, byClaude 
       ${v.l ? [v.l] : []}, ${v.d || null}, ${v.img})
     returning *`;
   if (v.t) await logActivity(me.id, 'created', 'task', r.number, { title: v.t }, byClaude);
-  if (v.a && v.a !== me.id) await notify(v.a, 'assigned', `${me.name || me.email} assigned you TB-${r.number}: ${v.t}`, `#tasks/${r.number}`);
+  if (v.a && v.a !== me.id) await notifyAssigned(me, v.a, r.number, v.t);
   return taskOut(r);
 }
 
@@ -115,7 +123,7 @@ export async function updateTask(me: Member, number: number, raw: Partial<TaskIn
   const changed = Object.keys(v).filter((k) => k !== 'desc' && k !== 'img' && (v as any)[k] !== (taskOut(cur) as any)[k]);
   if (changed.length) await logActivity(me.id, 'updated', 'task', number, { title: next.t, changed, status: next.s }, byClaude);
   if (v.a && v.a !== cur.assignee_id && v.a !== me.id)
-    await notify(v.a, 'assigned', `${me.name || me.email} assigned you TB-${number}: ${next.t}`, `#tasks/${number}`);
+    await notifyAssigned(me, v.a, number, next.t);
   if (v.s === 'review' && cur.status !== 'in_review' && cur.created_by && cur.created_by !== me.id)
     await notify(cur.created_by, 'review', `TB-${number} is ready for review: ${next.t}`, `#tasks/${number}`);
   return taskOut(r);
