@@ -241,7 +241,7 @@ footer{padding:0 var(--pad) 34px;position:relative}
 .hero .art{position:relative;right:auto;top:auto;width:min(118%,460px);margin:-40px -16% max(-46%,-180px) auto}
 .hero h1{font-size:min(29.5vw,190px);line-height:.83;position:relative}.hero h1 span{display:block}
 .hero .hg{grid-template-columns:minmax(0,1fr);max-width:none}
-.top .art{position:relative;right:auto;top:auto;width:94%;margin:-20px auto -70px}.sheet .art{width:130%;margin:-30px -15% -60px}.top{padding-top:110px}
+.top .art{position:relative;right:auto;top:auto;width:94%;margin:-20px auto -6px}.sheet .art{width:130%;margin:-30px -15% -60px}.top{padding-top:110px}
 .zl .z1{grid-template-columns:minmax(0,1fr)}.zl .art{margin:-20px -6% -30px}
 .steps{grid-template-columns:minmax(0,1fr);gap:52px;padding-left:34px}.steps:before,.steps:after{left:5px;right:auto;top:0;bottom:0;width:1px;height:auto}.steps:after{transform:scaleY(var(--p,1));background:linear-gradient(var(--bronze),var(--champ))}
 .steps li{padding-top:0}.steps li:before{left:-34px;top:4px}
