@@ -91,7 +91,8 @@ async function checkTaskImages(ids: string[], keep: string[] = []) {
     where f.id = any(${added}::uuid[]) and f.mime like 'image/%'
       and not exists (select 1 from public.docs d where d.file_id = f.id)
       and not exists (select 1 from public.money_entries e where e.receipt_id = f.id)
-      and not exists (select 1 from public.ideas i where f.id = any(i.images) or f.id = any(i.attachments))`;
+      and not exists (select 1 from public.ideas i where f.id = any(i.images) or f.id = any(i.attachments))
+      and not exists (select 1 from public.chat_messages c where f.id = any(c.images))`;
   if (ok.length !== new Set(added).size) throw new HttpError(400, 'One of the images could not be found. Add it again.');
 }
 
@@ -618,7 +619,8 @@ async function checkIdeaFiles(ids: string[], keep: string[], kind: 'image' | 'pd
       and not exists (select 1 from public.docs d where d.file_id = f.id)
       and not exists (select 1 from public.money_entries e where e.receipt_id = f.id)
       and not exists (select 1 from public.tasks t where f.id = any(t.images))
-      and not exists (select 1 from public.ideas i where f.id = any(i.images) or f.id = any(i.attachments))`;
+      and not exists (select 1 from public.ideas i where f.id = any(i.images) or f.id = any(i.attachments))
+      and not exists (select 1 from public.chat_messages c where f.id = any(c.images))`;
   if (ok.length !== new Set(added).size) throw new HttpError(400, `One of the ${kind === 'pdf' ? 'PDFs' : 'images'} could not be found. Add it again.`);
 }
 

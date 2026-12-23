@@ -359,3 +359,37 @@ aside.sb{position:fixed;left:0;top:0;bottom:0;width:260px;z-index:80;transform:t
 .pushc .pa{display:flex;gap:8px;flex:none}
 .pushc .pa:empty{display:none}
 @media (max-width:640px){.pushc{flex-wrap:wrap}.pushc .t{flex-basis:calc(100% - 60px)}.pushc .pa{width:100%;justify-content:flex-end}}
+
+/* team chat: the messages scroll, the message box stays at the bottom */
+.nv .ct.new:not(:empty){min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#b4532f;color:#fff;font-size:11px;font-weight:500;line-height:18px;text-align:center}
+.view.chatv{flex:1;min-height:0;display:flex;flex-direction:column;padding-bottom:20px}
+.chatv .pushc{margin-bottom:16px}
+.tcw{position:relative;flex:1;min-height:340px;display:flex;flex-direction:column}
+.tcl{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px 16px}
+.tcl>.btn{display:flex;margin:0 auto 8px}
+.tcd{display:flex;align-items:center;gap:12px;margin:12px 0 6px;color:var(--mu);font-size:12px}
+.tcd:before,.tcd:after{content:"";height:1px;flex:1;background:var(--line)}
+.tcm{display:flex;gap:10px;padding:8px 0}
+.tcm .av{width:30px;height:30px;font-size:11.5px}
+.tcb{flex:1}
+.tcb b{font-weight:500}
+.tcb small{color:var(--mu);font-size:12px;margin-left:4px}
+.tcb .chip{margin-left:6px}
+.tcb .chip .ic{width:12px;height:12px}
+.tcx{overflow-wrap:anywhere;max-width:74ch}
+.tcx.up{width:fit-content;margin-top:4px;padding:8px 12px;border-radius:9px;background:var(--okb);color:var(--ink)}
+body:has(.chatv) .toast{bottom:150px}
+.tcb .timgs{margin-top:6px}
+.tca2{display:flex;gap:14px;margin-top:2px;font-size:12px}
+.tca2 button,.tca2 a{display:inline-flex;align-items:center;gap:4px;min-height:24px;padding:0;border:0;background:none;color:var(--mu);text-decoration:none}
+.tca2 button:hover,.tca2 a:hover{color:var(--ink);text-decoration:underline}
+.tca2 .ic{width:12px;height:12px}
+.tcn{position:absolute;left:50%;bottom:120px;transform:translateX(-50%)}
+.tcf{flex:none;display:grid;gap:10px;padding:12px 16px 14px;border-top:1px solid var(--line)}
+.tcf>.seg{justify-self:start}
+.tcf .timgs:empty{display:none}
+.tci{display:flex;align-items:flex-end;gap:8px}
+.tci .btn{height:38px;flex:none}
+.tci .btn.ghost{padding:0 10px}
+.tci textarea{flex:1;min-height:38px;padding:8px 11px;resize:none}
+@media (max-width:640px){.view.chatv{padding-top:18px;padding-bottom:12px}.chatv .ph{margin-bottom:12px}.chatv .ph p{display:none}.tci textarea{font-size:16px}.tcl{padding:10px 12px}.tcf{padding:10px 12px 12px}}

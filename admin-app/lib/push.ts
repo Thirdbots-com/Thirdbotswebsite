@@ -81,6 +81,6 @@ export function pushLater(memberId: string, alert: Alert) {
 }
 
 export async function sendTest(me: Member) {
-  const n = await sendPush(me.id, { title: 'Notifications are on', body: 'New tasks for you will show up like this.', url: '/#inbox', tag: 'test' });
+  const n = await sendPush(me.id, { title: 'Notifications are on', body: 'New tasks and chat messages will show up like this.', url: '/#inbox', tag: 'test' });
   if (!n) throw new HttpError(502, 'The test could not be delivered. Turn notifications off and on again.');
 }

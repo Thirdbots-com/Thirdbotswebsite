@@ -8,6 +8,7 @@ import { ZodError } from 'zod';
 import { HttpError, requireMember, type Member, type Role } from '@/lib/member';
 import * as D from '@/lib/data';
 import * as P from '@/lib/push';
+import * as C from '@/lib/chat';
 
 type Ctx = { me: Member; body: any; params: string[]; url: URL };
 type Handler = (c: Ctx) => Promise<unknown>;
@@ -40,6 +41,14 @@ const routes: RouteDef[] = [
 
   ['POST', 'checkins', 'member', ({ me, body }) => D.postCheckin(me, body?.body)],
   ['POST', 'inbox/read', 'member', ({ me }) => D.markNotificationsRead(me)],
+
+  ['GET', 'chat', 'member', ({ url }) => C.listChat(url.searchParams.get('before'), url.searchParams.get('kind'))],
+  ['POST', 'chat', 'member', ({ me, body }) => C.sendChat(me, body)],
+  ['GET', 'chat/unread', 'member', ({ me }) => C.chatUnread(me)],
+  ['POST', 'chat/read', 'member', ({ me, body }) => C.markChatRead(me, body)],
+  ['PATCH', 'chat/:id', 'member', ({ body, params }) => C.linkChatTask(params[0], body)],
+  ['DELETE', 'chat/:id', 'member', ({ me, params }) => C.deleteChat(me, params[0])],
+  ['POST', 'chat/:id/copy-images', 'member', ({ me, params }) => C.copyChatImages(me, params[0])],
 
   ['GET', 'push', 'member', () => P.pushKey()],
   ['POST', 'push', 'member', ({ me, body }) => P.subscribe(me, body)],

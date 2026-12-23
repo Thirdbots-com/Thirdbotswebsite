@@ -64,13 +64,14 @@ const stName = k => (ST.find(s => s[0] === k) || [, k])[1];
 const empty = (title, text) => `<div class="empty"><b>${title}</b>${text}</div>`;
 
 /* ---------- router ---------- */
-const T = { home: 'My day', inbox: 'Inbox', analytics: 'Analytics', homepage: 'Home page', pages: 'Pages and policies', leads: 'Leads', settings: 'Settings', tasks: 'Tasks', projects: 'Projects', ideas: 'Ideas', docs: 'Docs', money: 'Money', team: 'Team' };
+const T = { home: 'My day', inbox: 'Inbox', chat: 'Chat', analytics: 'Analytics', homepage: 'Home page', pages: 'Pages and policies', leads: 'Leads', settings: 'Settings', tasks: 'Tasks', projects: 'Projects', ideas: 'Ideas', docs: 'Docs', money: 'Money', team: 'Team' };
 const GRP = { analytics: 'Website', homepage: 'Website', pages: 'Website', leads: 'Website', settings: 'Website', tasks: 'Team', projects: 'Team', ideas: 'Team', docs: 'Team', money: 'Team', team: 'Team' };
 let ui = { range: 30, view: 'board', mine: false, pj: '', pol: 'privacy', set: 'brand' };
 function go() {
   const [r, arg] = (location.hash.slice(1) || 'home').split('/'); const k = T[r] ? r : 'home';
   $$('.nv[href]').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + k));
   $('#crumb').innerHTML = (GRP[k] ? `<span>${GRP[k]}</span><span>/</span>` : '') + `<b>${T[k]}</b>`;
+  $('#view').classList.toggle('chatv', k === 'chat');
   $('#view').innerHTML = R[k](); (A[k] || (() => {}))();
   $('#mn').scrollTop = 0; $('#app').classList.remove('nav'); counts();
   if (k === 'tasks' && arg) openTask(+arg);
@@ -79,6 +80,7 @@ function counts() {
   if (!S) return;
   $('#taskct').textContent = S.tasks.filter(t => t.s !== 'done' && t.a === ME.id).length || '';
   $('#leadct').textContent = S.leads.filter(l => l.st === 'New').length || '';
+  $('#chatct').textContent = tc.unread || ''; document.title = (tc.unread ? `(${tc.unread}) ` : '') + pageTitle;
   const dot = $('.dotn'); if (dot) dot.style.display = S.inbox.some(n => !n.read_at) ? '' : 'none';
 }
 function meCard() {
@@ -124,11 +126,11 @@ async function pushOff() {
 const pushLater = () => { try { return localStorage.getItem('tb-push-later') === '1' } catch (_) { return false } };
 function drawPush() {
   const box = $('#pushbox'); if (!box) return;
-  const home = box.dataset.at === 'home', s = push.state;
+  const home = box.dataset.at !== 'inbox', s = push.state;
   if (s === 'checking' || (home && (s !== 'off' || pushLater()))) { box.innerHTML = ''; return }
   const [title, text] = {
-    off: ['Get notified about new tasks', 'When someone assigns you a task, this device shows a notification, even when the workspace is closed.'],
-    on: ['Notifications are on for this device', 'You get a notification when someone assigns you a task, even when the workspace is closed.'],
+    off: ['Get notified about tasks and chat', 'When someone assigns you a task or writes in Team chat, this device shows a notification, even when the workspace is closed.'],
+    on: ['Notifications are on for this device', 'You get a notification when someone assigns you a task or writes in Team chat, even when the workspace is closed.'],
     blocked: ['Notifications are blocked on this device', 'Allow notifications for team.thirdbots.com in your browser settings, then reload this page.'],
     install: ['Add the workspace to your Home Screen first', 'On iPhone and iPad: tap Share, then Add to Home Screen. Open Thirdbots from there and turn notifications on.'],
     none: ['This browser can’t show notifications', 'Open the workspace in Chrome or Edge to turn them on.'],
@@ -147,11 +149,149 @@ async function news() {
   counts();
 }
 navigator.serviceWorker?.addEventListener('message', async e => {
+  // Team chat is on screen in this window, so a pop-up isn't needed. The answer goes back to sw.js.
+  if (e.data?.type === 'looking') return e.ports[0]?.postMessage(!!S && onChat() && !document.hidden);
+  if (S && e.data?.type === 'chat') { tc.busyAt = Date.now(); return chatCheck() }
   if (!S || !['news', 'open'].includes(e.data?.type)) return;
   try { await news() } catch (er) { console.error(er) }
   if (e.data.type === 'open') { if (location.hash === e.data.hash) go(); else location.hash = e.data.hash }
   else if (location.hash === '#inbox' && !$('#peek').classList.contains('on')) go();
 });
+
+/* ---------- Team chat ---------- */
+/* tc.list: messages on screen, oldest first. While the page is open it checks for new ones every 5 seconds, or every 30 when it has been quiet. */
+const tc = { list: [], more: false, only: '', kind: 'message', draft: '', img: [], ups: 0, sending: false, unread: null, busyAt: Date.now(), read: 0, run: 0, seen: '' };
+const onChat = () => location.hash === '#chat';
+const pageTitle = document.title;
+const chatText = s => esc(s).replace(/(https?:\/\/[^\s<]+?)(?=(?:&quot;|&#39;|&gt;|[.,;:!?)])*(?:\s|$))|\bTB-(\d+)\b/g, (m, url, n) => url ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>` : `<a href="#tasks/${n}">TB-${n}</a>`).replace(/\n/g, '<br>');
+const clock = t => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+const chatDay = t => { const d = iso(new Date(t)), f = fmt(d); return f === 'Today' || f === 'Yesterday' ? f : new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) };
+
+R.chat = () => `<div class="ph"><div><h1>Team chat</h1><p>Talk about work and post what you’ve finished. Everyone on the team can see it.</p></div>
+ <div class="seg">${[['', 'Everything'], ['update', 'Work updates']].map(([k, n]) => `<button type="button" class="${tc.only === k ? 'on' : ''}" data-tco="${k}" aria-pressed="${tc.only === k}">${n}</button>`).join('')}</div></div>
+<div id="pushbox" data-at="chat"></div>
+<div class="card tcw"><div class="tcl" id="tcl" tabindex="0" role="log" aria-label="Messages"></div><button type="button" class="btn sm ink tcn" id="tcn" hidden>${I('down')}New messages</button>
+<form class="tcf" id="tcf"><div class="seg">${[['message', 'Message'], ['update', 'Work update']].map(([k, n]) => `<button type="button" class="${tc.kind === k ? 'on' : ''}" data-tck="${k}" aria-pressed="${tc.kind === k}">${n}</button>`).join('')}</div>
+<div class="timgs" id="tcimg"></div>
+<div class="tci"><button type="button" class="btn ghost" id="tca" aria-label="Add image">${I('img')}</button><input type="file" id="tcfile" accept="image/png,image/jpeg,image/webp" multiple hidden>
+<label class="sr" for="tct">Message</label><textarea id="tct" rows="1" maxlength="4000">${esc(tc.draft)}</textarea><button class="btn ink" type="submit" id="tcs">${I('send')}Send</button></div></form></div>`;
+
+const chatRow = m => { const p = PEOPLE[m.by], up = m.kind === 'update', mine = m.by === ME.id;
+  return `<div class="tcm" data-m="${m.id}">${av(m.by)}<div class="tcb"><div><b>${esc(p?.name || 'Former member')}</b> <small>${clock(m.at)}</small>${up ? ` <span class="chip ok">${I('check')}Work update</span>` : ''}</div>
+  ${m.body ? `<div class="tcx${up ? ' up' : ''}">${chatText(m.body)}</div>` : ''}
+  ${m.img.length ? `<div class="timgs">${m.img.map((id, i) => `<div class="timg"><button type="button" class="tv" data-mi="${i}" aria-label="Open image ${i + 1}"><img src="/api/files/${esc(id)}" alt="" loading="lazy"></button></div>`).join('')}</div>` : ''}
+  <div class="tca2">${m.task ? `<a href="#tasks/${m.task}">${I('check')}Added to Tasks as TB-${m.task}</a>` : up ? '' : '<button type="button" data-mt>Make a task</button>'}${mine ? '<button type="button" data-md>Delete</button>' : ''}</div></div></div>` };
+
+/* keep: stay where the reader is. Otherwise it follows new messages when already at the bottom. */
+function drawChat(how) {
+  const box = $('#tcl'); if (!box) return;
+  const key = JSON.stringify([tc.list, tc.more, tc.only]); if (key === tc.seen && box.childElementCount && !how) return;
+  const fromEnd = box.scrollHeight - box.scrollTop, atEnd = fromEnd - box.clientHeight < 60, first = !box.childElementCount;
+  tc.seen = key; let day = '';
+  box.innerHTML = (tc.more ? '<button type="button" class="btn sm" id="tcmore">Show earlier messages</button>' : '')
+    + (tc.list.map(m => { const d = chatDay(m.at), h = d !== day ? `<div class="tcd"><span>${d}</span></div>` : ''; day = d; return h + chatRow(m) }).join('')
+      || (tc.only ? empty('No work updates yet.', 'Choose Work update below and write what you finished.') : empty('Start the conversation.', 'Write the first message below. The team gets a notification.')));
+  if (how === 'older') box.scrollTop = box.scrollHeight - fromEnd;
+  else if (how === 'end' || first || atEnd) { box.scrollTop = box.scrollHeight; $('#tcn').hidden = true }
+  const more = $('#tcmore'); if (more) more.onclick = olderChat;
+}
+const chatPath = before => 'chat?' + new URLSearchParams({ ...(tc.only && { kind: tc.only }), ...(before && { before }) });
+async function loadChat(how) {
+  const run = ++tc.run, only = tc.only, r = await api('GET', chatPath());
+  if (run !== tc.run || only !== tc.only || !onChat()) return; // a newer check, or another view, has taken over
+  const last = tc.list.at(-1)?.id || 0, first = r.messages[0]?.id || 0, fresh = r.messages.some(m => m.id > last && m.by !== ME.id);
+  // Keep the earlier pages already opened, unless so many arrived that there would be a gap.
+  const older = r.more && first <= last ? tc.list.filter(m => m.id < first) : [];
+  if (!older.length) tc.more = r.more;
+  tc.list = [...older, ...r.messages];
+  if (fresh) tc.busyAt = Date.now();
+  const box = $('#tcl'), away = box && box.childElementCount && box.scrollHeight - box.scrollTop - box.clientHeight >= 60;
+  drawChat(how); if (fresh && away && last && how !== 'end') $('#tcn').hidden = false;
+  if (!tc.only) await readChat();
+}
+/* The newest message counts as read once it has been on screen in a window someone is looking at. */
+async function readChat() {
+  const id = tc.list.at(-1)?.id || 0; if (document.hidden) return;
+  if (id > tc.read) { await api('POST', 'chat/read', { id }); tc.read = id }
+  tc.unread = 0; counts();
+}
+async function olderChat() {
+  const b = $('#tcmore'), only = tc.only; b.disabled = true;
+  try { const r = await api('GET', chatPath(tc.list[0].id)); if (only !== tc.only) return; tc.list = [...r.messages.filter(m => m.id < tc.list[0].id), ...tc.list]; tc.more = r.more; drawChat('older') } catch (e) { b.disabled = false; fail(e) }
+}
+async function checkUnread() {
+  const r = await api('GET', 'chat/unread'); if (onChat()) return;
+  if (tc.unread !== null && r.unread > tc.unread) toast(`New chat message from ${PEOPLE[r.by]?.name || 'the team'}`);
+  tc.unread = r.unread; counts();
+}
+let tick = 0;
+const chatCheck = () => (onChat() ? loadChat() : checkUnread()).catch(e => console.error(e)); // the next check tries again
+setInterval(() => { tick++; if (!S || document.hidden) return; if (tick % 6 === 0 || (onChat() && Date.now() - tc.busyAt < 120000)) chatCheck() }, 5000);
+document.addEventListener('visibilitychange', () => { if (S && !document.hidden) { tc.busyAt = Date.now(); chatCheck() } });
+
+async function sendChat() {
+  const box = $('#tct'), body = tc.draft.trim(), kind = tc.kind; if (tc.sending) return;
+  if (tc.ups) return toast('Wait for the image to finish uploading');
+  if (!body && !tc.img.length) { toast(kind === 'update' ? 'Write what you finished first' : 'Write a message first'); return box.focus() }
+  tc.sending = true; $('#tcs').disabled = true; box.readOnly = true;
+  try {
+    const m = await api('POST', 'chat', { body, kind, img: tc.img });
+    tc.run++; tc.draft = ''; tc.img = []; tc.kind = 'message'; tc.busyAt = Date.now();
+    if (!tc.list.some(x => x.id === m.id)) tc.list.push(m);
+    if (onChat()) { if (tc.only && kind !== 'update') { tc.only = ''; tc.list = []; tc.seen = '' } go() }
+  } catch (e) { fail(e) } finally { tc.sending = false; const b = $('#tcs'); if (b) b.disabled = false; const t = $('#tct'); if (t) { t.readOnly = false; if (onChat()) t.focus() } }
+}
+/* Opens a new task filled in from a message. The message links to the task once it is created. */
+async function taskFromChat(m, b) {
+  b.disabled = true;
+  try {
+    const { img } = m.img.length ? await api('POST', `chat/${m.id}/copy-images`) : { img: [] };
+    const [line, ...rest] = (m.body || 'From an image in Team chat').split('\n'), long = line.length > 120;
+    openTask(null, { id: null, t: long ? line.slice(0, 119) + '…' : line, s: 'todo', p: 2, a: '', d: '', l: '', pj: '', desc: long || rest.length ? m.body : '', img, chat: m.id });
+  } catch (e) { fail(e) } finally { b.disabled = false }
+}
+async function linkChat(id, task) {
+  try { await api('PATCH', 'chat/' + id, { task }); const m = tc.list.find(x => x.id === id); if (m) m.task = task; drawChat() } catch (e) { fail(e) }
+}
+function drawChatImgs() {
+  const box = $('#tcimg'); if (!box) return;
+  box.innerHTML = tc.img.map((id, i) => `<div class="timg"><button type="button" class="tv" data-ci="${i}" aria-label="Open image ${i + 1}"><img src="/api/files/${esc(id)}" alt=""></button><button type="button" class="tx" data-cx="${i}" aria-label="Remove image ${i + 1}">${I('x')}</button></div>`).join('') + '<div class="timg up"><span>Uploading…</span></div>'.repeat(tc.ups);
+  $$('[data-ci]', box).forEach(b => b.onclick = () => viewImg(tc.img, +b.dataset.ci));
+  $$('[data-cx]', box).forEach(b => b.onclick = () => { tc.img = tc.img.filter((_, i) => i !== +b.dataset.cx); drawChatImgs() });
+}
+function addChatImgs(files) {
+  const list = [...files].filter(f => /^image\//.test(f.type)), room = Math.max(0, 6 - tc.img.length - tc.ups);
+  if (list.length > room) toast('A message can have up to 6 images');
+  list.slice(0, room).forEach(async f => { tc.ups++; drawChatImgs(); try { const r = await upload(await shrinkImg(f), 'chat-image'); tc.img = [...tc.img, r.id] } catch (e) { fail(e) } finally { tc.ups--; drawChatImgs() } });
+}
+A.chat = () => {
+  drawPush(); drawChatImgs();
+  const box = $('#tct'), log = $('#tcl');
+  const grow = () => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight + 2, 160) + 'px' };
+  const hint = () => { box.placeholder = tc.kind === 'update' ? 'What did you finish?' : 'Message the team' };
+  hint(); grow();
+  if (tc.list.length) drawChat('end'); else log.innerHTML = '';
+  loadChat().catch(e => { if (!tc.list.length) log.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; else fail(e) });
+  $$('[data-tco]').forEach(b => b.onclick = () => { if (tc.only === b.dataset.tco) return; tc.only = b.dataset.tco; tc.list = []; tc.more = false; tc.seen = ''; go() });
+  $$('[data-tck]').forEach(b => b.onclick = () => { tc.kind = b.dataset.tck; $$('[data-tck]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b) }); hint(); box.focus() });
+  box.oninput = () => { tc.draft = box.value; tc.busyAt = Date.now(); grow() };
+  // Enter sends on a computer. On a phone it starts a new line, and the Send button sends.
+  box.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); sendChat() } };
+  box.onpaste = e => { const f = [...(e.clipboardData?.files || [])].filter(x => /^image\//.test(x.type)); if (f.length) { e.preventDefault(); addChatImgs(f) } };
+  $('#tcf').onsubmit = e => { e.preventDefault(); sendChat() };
+  $('#tca').onclick = () => $('#tcfile').click();
+  $('#tcfile').onchange = e => { addChatImgs(e.target.files); e.target.value = '' };
+  $('#tcn').onclick = () => { log.scrollTop = log.scrollHeight; $('#tcn').hidden = true };
+  log.onscroll = () => { if (log.scrollHeight - log.scrollTop - log.clientHeight < 60) $('#tcn').hidden = true };
+  log.onclick = async e => {
+    const row = e.target.closest('[data-m]'), m = row && tc.list.find(x => x.id === +row.dataset.m); if (!m) return;
+    const img = e.target.closest('[data-mi]'), mk = e.target.closest('[data-mt]');
+    if (img) viewImg(m.img, +img.dataset.mi); else if (mk) taskFromChat(m, mk);
+    else if (e.target.closest('[data-md]') && confirm('Delete this message for everyone? This can’t be undone.')) {
+      try { await api('DELETE', 'chat/' + m.id); tc.run++; tc.list = tc.list.filter(x => x !== m); drawChat() } catch (er) { fail(er) }
+    }
+  };
+};
 
 /* ---------- My day ---------- */
 R.home = () => {
@@ -437,7 +577,7 @@ function openTask(id, draft) {
     if (creating) return; const b = $('#pcreate'); b.disabled = true; b.textContent = ups.size ? 'Uploading images…' : 'Creating…';
     if (ups.size) { await Promise.all([...ups]); b.textContent = 'Creating…' }
     creating = api('POST', 'tasks', t);
-    try { const r = await creating; Object.assign(t, r); S.tasks.push(t); toast(`TB-${t.id} created`); creating = null; close() }
+    try { const r = await creating; Object.assign(t, r); S.tasks.push(t); toast(`TB-${t.id} created`); creating = null; if (t.chat) linkChat(t.chat, t.id); close() }
     catch (e) { creating = null; fail(e); b.disabled = false; b.innerHTML = I('plus') + 'Create task' }
   };
   if (!t.id) { $('#pcreate').onclick = create; $('#pcancel').onclick = closeNew; $('#ptt').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); create() } } }
@@ -919,5 +1059,5 @@ $('#sb').addEventListener('click', e => { if (e.target.closest('a,button')) $('#
 $('#signout').onclick = async () => { try { await pushOff().catch(e => console.error(e)); await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }) } finally { location.assign('/sign-in') } };
 addEventListener('hashchange', () => { if (S) go() });
 $('#view').innerHTML = '<p class="muted">Loading your workspace…</p>';
-refresh().then(initPush, e => { $('#view').innerHTML = `<div class="err-banner">${esc(e.message)}</div><button class="btn" onclick="location.reload()">Try again</button>` });
+refresh().then(() => { if (!onChat()) chatCheck(); return initPush() }, e => { $('#view').innerHTML = `<div class="err-banner">${esc(e.message)}</div><button class="btn" onclick="location.reload()">Try again</button>` });
 })();
