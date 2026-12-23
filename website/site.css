@@ -238,8 +238,8 @@ footer{padding:0 var(--pad) 34px;position:relative}
 @media(max-width:760px){
 .nl{display:none}.mb{display:block}.nin{height:74px}.nav.sc .nin{height:62px}.emb{width:44px;height:44px}
 .hero{padding-top:92px;padding-bottom:30px;min-height:0}
-.hero .art{position:relative;right:auto;top:auto;width:118%;margin:-40px -16% -46% -2%}
-.hero h1{font-size:29.5vw;line-height:.83;position:relative}.hero h1 span{display:block}
+.hero .art{position:relative;right:auto;top:auto;width:min(118%,460px);margin:-40px -16% max(-46%,-180px) auto}
+.hero h1{font-size:min(29.5vw,190px);line-height:.83;position:relative}.hero h1 span{display:block}
 .hero .hg{grid-template-columns:minmax(0,1fr);max-width:none}
 .top .art{position:relative;right:auto;top:auto;width:94%;margin:-20px auto -70px}.sheet .art{width:130%;margin:-30px -15% -60px}.top{padding-top:110px}
 .zl .z1{grid-template-columns:minmax(0,1fr)}.zl .art{margin:-20px -6% -30px}
