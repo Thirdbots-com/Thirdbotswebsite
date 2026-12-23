@@ -457,3 +457,16 @@ body:has(.chatv) .toast{bottom:calc(200px + env(safe-area-inset-bottom))}
 }
 /* iPhones zoom the page when a smaller field is tapped */
 @media (pointer:coarse){input:not([type=checkbox],[type=radio],[type=file]),select,textarea:not(.serif){font-size:16px!important}}
+
+/* voice notes in chat */
+.tcvr{display:flex;align-items:center;gap:10px;min-height:38px;font-size:13px}
+.tcvr:empty{display:none}
+.tcvr .tcv{flex:1;margin:0}
+.tcv{display:flex;align-items:center;gap:10px;width:min(320px,100%);margin-top:4px;padding:6px 14px 6px 6px;border:1px solid var(--line2);border-radius:22px;background:#fff}
+.tcvp{display:grid;place-items:center;flex:none;width:34px;height:34px;padding:0;border:0;border-radius:50%;background:var(--ink);color:#fff}
+.tcv input[type=range]{flex:1;width:auto;min-width:0;height:24px;margin:0;padding:0;border:0;background:none;box-shadow:none;accent-color:var(--ink);cursor:pointer}
+.tcvt,#tcrt{min-width:32px;color:var(--mu);font-size:12.5px;font-variant-numeric:tabular-nums;text-align:right}
+.tcdot{flex:none;width:9px;height:9px;border-radius:50%;background:#b4532f;animation:tpulse 1s ease-in-out infinite alternate}
+#tcrb{flex:1;min-width:0;height:26px;display:flex;align-items:center;justify-content:flex-end;gap:3px;overflow:hidden}
+#tcrb i{flex:none;width:3px;height:3px;border-radius:2px;background:var(--ink)}
+@media (max-width:640px){.tci{gap:4px}#tcs{margin-left:4px}#tcs span{display:none}}

@@ -13,7 +13,8 @@ const MessageInput = z.object({
   img: z.array(z.string().uuid()).max(6, 'A message can have up to 6 images.').default([]),
   tasks: z.array(z.number().int().positive().max(2147483647)).max(5, 'A message can link up to 5 tasks.').default([]),
   reply: z.number().int().positive().max(2147483647).nullable().default(null),
-}).refine((v) => v.body || v.img.length || v.tasks.length, 'Write a message, add an image or link a task.');
+  voice: z.object({ id: z.string().uuid(), secs: z.number().int().min(1).max(600) }).nullable().default(null),
+}).refine((v) => v.body || v.img.length || v.tasks.length || v.voice, 'Write a message, record a voice note, add an image or link a task.');
 
 type Row = Awaited<ReturnType<typeof sql>>[number];
 const out = (r: Row) => ({
@@ -24,7 +25,8 @@ const out = (r: Row) => ({
   img: ((r.images as string[] | null) ?? []).map(String),
   task: r.task ? Number(r.task) : null,
   tasks: ((r.linked as { id: number; t: string; s: string; a: string | null }[] | null) ?? []).map((t) => ({ id: t.id, t: t.t, s: STATUS_FROM_DB[t.s] ?? t.s, a: t.a ?? '' })),
-  reply: r.quote as { id: number; by: string; body: string; img: boolean; task: number | null } | null,
+  reply: r.quote as { id: number; by: string; body: string; img: boolean; voice: boolean; task: number | null } | null,
+  voice: r.voice ? { id: String(r.voice), secs: Number(r.voice_secs) || 0 } : null,
   at: r.created_at,
 });
 
@@ -36,10 +38,10 @@ const messageId = (raw: string) => {
 
 /** Linked tasks are read fresh each time, so a card shows the task's title and status as they are now. Deleted tasks drop off. */
 async function chatRows(where: { id?: number; before?: number | null; only?: string | null }, limit: number) {
-  return sql`select m.id, m.member_id, m.kind, m.body, m.images, m.created_at, t.number as task,
+  return sql`select m.id, m.member_id, m.kind, m.body, m.images, m.voice, m.voice_secs, m.created_at, t.number as task,
       (select json_agg(json_build_object('id', l.number, 't', l.title, 's', l.status, 'a', l.assignee_id) order by array_position(m.tasks, l.number::int))
         from public.tasks l where l.number = any(m.tasks) and l.status <> 'cancelled') as linked,
-      (select json_build_object('id', q.id, 'by', coalesce(q.member_id::text, ''), 'body', left(q.body, 200), 'img', cardinality(q.images) > 0, 'task', q.tasks[1])
+      (select json_build_object('id', q.id, 'by', coalesce(q.member_id::text, ''), 'body', left(q.body, 200), 'img', cardinality(q.images) > 0, 'voice', q.voice is not null, 'task', q.tasks[1])
         from public.chat_messages q where q.id = m.reply_to) as quote
     from public.chat_messages m left join public.tasks t on t.number = m.task_number
     where (${where.id ?? null}::int is null or m.id = ${where.id ?? null}) and (${where.before ?? null}::int is null or m.id < ${where.before ?? null})
@@ -84,27 +86,34 @@ export async function sendChat(me: Member, raw: unknown) {
       and not exists (select 1 from public.chat_messages c where f.id = any(c.images))`;
     if (ok.length !== v.img.length) throw new HttpError(400, 'One of the images could not be found. Add it again.');
   }
+  if (v.voice) {
+    // A fresh recording by the sender: deleting the message deletes it.
+    const ok = await sql`select f.id from public.files f where f.id = ${v.voice.id} and f.mime like 'audio/%' and f.created_by = ${me.id}
+      and not exists (select 1 from public.chat_messages c where c.voice = f.id)`;
+    if (!ok.length) throw new HttpError(400, 'The voice note could not be found. Record it again.');
+  }
   const numbers = [...new Set(v.tasks)];
   if (numbers.length) {
     const found = await sql`select number from public.tasks where number = any(${numbers}::int[])`;
     if (found.length !== numbers.length) throw new HttpError(400, 'One of the linked tasks no longer exists. Remove it and send again.');
   }
   if (v.reply && !(await sql`select 1 from public.chat_messages where id = ${v.reply}`).length) throw new HttpError(400, 'The message you are replying to was deleted. Remove the reply and send again.');
-  const [saved] = await sql`insert into public.chat_messages (member_id, kind, body, images, tasks, reply_to) values (${me.id}, ${v.kind}, ${v.body}, ${v.img}, ${numbers}, ${v.reply}) returning id`;
+  const [saved] = await sql`insert into public.chat_messages (member_id, kind, body, images, tasks, reply_to, voice, voice_secs) values (${me.id}, ${v.kind}, ${v.body}, ${v.img}, ${numbers}, ${v.reply}, ${v.voice?.id ?? null}, ${v.voice?.secs ?? null}) returning id`;
   const message = out((await chatRows({ id: saved.id }, 1))[0]);
   const from = me.name || me.email.split('@')[0];
   const text = Array.from(v.body.replace(/\s+/g, ' '));
-  const body = text.length > 160 ? text.slice(0, 159).join('') + '…' : text.join('') || (message.tasks.length ? Array.from(`Linked TB-${message.tasks[0].id}: ${message.tasks[0].t}`).slice(0, 160).join('') : v.img.length > 1 ? `Sent ${v.img.length} images` : 'Sent an image');
+  const body = text.length > 160 ? text.slice(0, 159).join('') + '…' : text.join('') || (v.voice ? `Sent a voice note (${Math.floor(v.voice.secs / 60)}:${String(v.voice.secs % 60).padStart(2, '0')})` : message.tasks.length ? Array.from(`Linked TB-${message.tasks[0].id}: ${message.tasks[0].t}`).slice(0, 160).join('') : v.img.length > 1 ? `Sent ${v.img.length} images` : 'Sent an image');
   const others = await sql`select id from public.team_members where active and id <> ${me.id}`;
   for (const m of others) pushLater(m.id, { title: message.reply?.by === m.id ? `${from} replied to you` : v.kind === 'update' ? `${from} posted a work update` : `${from} in Team chat`, body, url: '/#chat', tag: 'chat' });
   return message;
 }
 
-/** Only the person who wrote a message can delete it. Its images go with it. */
+/** Only the person who wrote a message can delete it. Its images and voice note go with it. */
 export async function deleteChat(me: Member, raw: string) {
-  const [r] = await sql`delete from public.chat_messages where id = ${messageId(raw)} and member_id = ${me.id} returning images`;
+  const [r] = await sql`delete from public.chat_messages where id = ${messageId(raw)} and member_id = ${me.id} returning images, voice`;
   if (!r) throw new HttpError(404, 'You can only delete your own messages.');
-  if (r.images?.length) await sql`delete from public.files where id = any(${r.images}::uuid[])`;
+  const files = [...(r.images ?? []), ...(r.voice ? [r.voice] : [])];
+  if (files.length) await sql`delete from public.files where id = any(${files}::uuid[])`;
 }
 
 /** Remembers which task was made from a message. */

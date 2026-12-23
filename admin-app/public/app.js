@@ -186,7 +186,7 @@ navigator.serviceWorker?.addEventListener('message', async e => {
 
 /* ---------- Team chat ---------- */
 /* tc.list: messages on screen, oldest first. While the page is open it checks for new ones every 5 seconds, or every 30 when it has been quiet. */
-const tc = { list: [], more: false, only: '', kind: 'message', draft: '', img: [], tasks: [], reply: null, ups: 0, sending: false, unread: null, busyAt: Date.now(), read: 0, run: 0, seen: '', back: null };
+const tc = { list: [], more: false, only: '', kind: 'message', draft: '', img: [], tasks: [], reply: null, voice: null, rec: null, ups: 0, sending: false, unread: null, busyAt: Date.now(), read: 0, run: 0, seen: '', back: null };
 const onChat = () => location.hash === '#chat';
 const pageTitle = document.title;
 const chatText = s => esc(s).replace(/(https?:\/\/[^\s<]+?)(?=(?:&quot;|&#39;|&gt;|[.,;:!?)])*(?:\s|$))|\bTB-(\d+)\b/g, (m, url, n) => url ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>` : `<a href="#tasks/${n}">TB-${n}</a>`).replace(/\n/g, '<br>');
@@ -198,19 +198,20 @@ R.chat = () => `<div class="ph"><div><h1>Team chat</h1><p>Talk about work and po
 <div id="pushbox" data-at="chat"></div>
 <div class="card tcw"><div class="tcl" id="tcl" tabindex="0" role="log" aria-label="Messages"></div><button type="button" class="btn sm ink tcn" id="tcn" hidden>${I('down')}New messages</button>
 <form class="tcf" id="tcf"><div class="tct2"><div class="seg">${[['message', 'Message'], ['update', 'Work update']].map(([k, n]) => `<button type="button" class="${tc.kind === k ? 'on' : ''}" data-tck="${k}" aria-pressed="${tc.kind === k}">${n}</button>`).join('')}</div><button type="button" class="btn sm" id="tclb" aria-expanded="false" aria-controls="tcpick">${I('check')}Link task</button></div>
-<div class="tcpick" id="tcpick" hidden></div><div class="tcre" id="tcre"></div><div class="tclinks" id="tclinks"></div><div class="timgs" id="tcimg"></div>
-<div class="tci"><button type="button" class="btn ghost" id="tca" aria-label="Add image">${I('img')}</button><input type="file" id="tcfile" accept="image/png,image/jpeg,image/webp" multiple hidden>
-<label class="sr" for="tct">Message</label><textarea id="tct" rows="1" maxlength="4000">${esc(tc.draft)}</textarea><button class="btn ink" type="submit" id="tcs">${I('send')}Send</button></div></form></div>`;
+<div class="tcpick" id="tcpick" hidden></div><div class="tcre" id="tcre"></div><div class="tclinks" id="tclinks"></div><div class="timgs" id="tcimg"></div><div class="tcvr" id="tcvr"></div>
+<div class="tci"><button type="button" class="btn ghost" id="tca" aria-label="Add image">${I('img')}</button><input type="file" id="tcfile" accept="image/png,image/jpeg,image/webp" multiple hidden><button type="button" class="btn ghost" id="tcmic" aria-label="Record a voice note">${I('mic')}</button>
+<label class="sr" for="tct">Message</label><textarea id="tct" rows="1" maxlength="4000">${esc(tc.draft)}</textarea><button class="btn ink" type="submit" id="tcs" aria-label="Send">${I('send')}<span>Send</span></button></div></form></div>`;
 
 /* A linked task: its number, title, status and who it's for. */
 const taskCard = t => `<button type="button" class="tcard" data-lt="${t.id}"><span class="st ${esc(t.s)}"></span><span class="t"><b>${esc(t.t || 'Untitled')}</b><small>TB-${t.id} · ${esc(stName(t.s))}${t.a && PEOPLE[t.a] ? ' · ' + esc(PEOPLE[t.a].name) : ''}</small></span></button>`;
 /* The message being answered, in one line. */
-const quoteText = q => q.body.replace(/\s+/g, ' ') || (q.task ? 'TB-' + q.task : 'Image');
+const quoteText = q => q.body.replace(/\s+/g, ' ') || (q.voice ? 'Voice note' : q.task ? 'TB-' + q.task : 'Image');
 const quoteName = q => q.by === ME.id ? 'You' : PEOPLE[q.by]?.name || 'Former member';
 const chatRow = m => { const p = PEOPLE[m.by], up = m.kind === 'update', mine = m.by === ME.id;
   return `<div class="tcm" data-m="${m.id}">${av(m.by)}<div class="tcb"><div><b>${esc(p?.name || 'Former member')}</b> <small>${clock(m.at)}</small>${up ? ` <span class="chip ok">${I('check')}Work update</span>` : ''}</div>
   ${m.reply ? `<button type="button" class="tcq" data-go="${m.reply.id}" aria-label="Go to the message from ${esc(quoteName(m.reply))}"><b>${esc(quoteName(m.reply))}</b><span>${esc(quoteText(m.reply))}</span></button>` : ''}
   ${m.body ? `<div class="tcx${up ? ' up' : ''}">${chatText(m.body)}</div>` : ''}
+  ${m.voice ? voiceBar(m.voice.id, m.voice.secs) : ''}
   ${m.img.length ? `<div class="timgs">${m.img.map((id, i) => `<div class="timg"><button type="button" class="tv" data-mi="${i}" aria-label="Open image ${i + 1}"><img src="/api/files/${esc(id)}" alt="" loading="lazy"></button></div>`).join('')}</div>` : ''}
   ${m.tasks?.length ? `<div class="tclinks">${m.tasks.map(taskCard).join('')}</div>` : ''}
   <div class="tca2"><button type="button" data-re>Reply</button>${m.task ? `<a href="#tasks/${m.task}">${I('check')}Added to Tasks as TB-${m.task}</a>` : up ? '' : '<button type="button" data-mt>Make a task</button>'}${mine ? '<button type="button" data-md>Delete</button>' : ''}</div></div></div>` };
@@ -227,7 +228,7 @@ function drawChat(how) {
   if (how === 'back') { box.scrollTop = box.scrollHeight - tc.back; tc.back = null }
   else if (how === 'older') box.scrollTop = box.scrollHeight - fromEnd;
   else if (how === 'end' || first || atEnd) { box.scrollTop = box.scrollHeight; $('#tcn').hidden = true }
-  const more = $('#tcmore'); if (more) more.onclick = olderChat;
+  paintVoice(); const more = $('#tcmore'); if (more) more.onclick = olderChat;
 }
 const chatPath = before => 'chat?' + new URLSearchParams({ ...(tc.only && { kind: tc.only }), ...(before && { before }) });
 async function loadChat(how) {
@@ -264,13 +265,18 @@ setInterval(() => { tick++; if (!S || document.hidden) return; if (tick % 6 === 
 document.addEventListener('visibilitychange', () => { if (S && !document.hidden) { tc.busyAt = Date.now(); chatCheck() } });
 
 async function sendChat() {
+  if (tc.rec) { // Send while recording: finish the recording, then send it
+    if (!tc.rec.r || tc.rec.sending) return;
+    tc.rec.sending = true; await stopRec(); if (!tc.voice) return;
+  }
   const box = $('#tct'), body = tc.draft.trim(), kind = tc.kind; if (tc.sending) return;
   if (tc.ups) return toast('Wait for the image to finish uploading');
-  if (!body && !tc.img.length && !tc.tasks.length) { toast(kind === 'update' ? 'Write what you finished first' : 'Write a message first'); return box.focus() }
+  if (!body && !tc.img.length && !tc.tasks.length && !tc.voice) { toast(kind === 'update' ? 'Write what you finished first' : 'Write a message first'); return box.focus() }
   tc.sending = true; $('#tcs').disabled = true; box.readOnly = true;
   try {
-    const m = await api('POST', 'chat', { body, kind, img: tc.img, tasks: tc.tasks, reply: tc.reply?.id ?? null });
-    tc.run++; tc.draft = ''; tc.img = []; tc.tasks = []; tc.reply = null; tc.kind = 'message'; tc.busyAt = Date.now();
+    const v = tc.voice; if (v && !v.id) v.id = (await upload(new File([v.blob], 'Voice note', { type: v.blob.type }), 'chat-voice')).id;
+    const m = await api('POST', 'chat', { body, kind, img: tc.img, tasks: tc.tasks, reply: tc.reply?.id ?? null, voice: v && { id: v.id, secs: v.secs } });
+    dropVoice(); tc.run++; tc.draft = ''; tc.img = []; tc.tasks = []; tc.reply = null; tc.kind = 'message'; tc.busyAt = Date.now();
     if (!tc.list.some(x => x.id === m.id)) tc.list.push(m);
     if (onChat()) { if (tc.only && kind !== 'update') { tc.only = ''; tc.list = []; tc.seen = '' } go() }
   } catch (e) { fail(e) } finally { tc.sending = false; const b = $('#tcs'); if (b) b.disabled = false; const t = $('#tct'); if (t) { t.readOnly = false; if (onChat()) t.focus() } }
@@ -280,7 +286,7 @@ async function taskFromChat(m, b) {
   b.disabled = true;
   try {
     const { img } = m.img.length ? await api('POST', `chat/${m.id}/copy-images`) : { img: [] };
-    const [line, ...rest] = (m.body || 'From an image in Team chat').split('\n'), long = line.length > 120;
+    const [line, ...rest] = (m.body || (m.voice ? 'From a voice note in Team chat' : 'From an image in Team chat')).split('\n'), long = line.length > 120;
     openTask(null, { id: null, t: long ? line.slice(0, 119) + '…' : line, s: 'todo', p: 2, a: '', d: '', l: '', pj: '', desc: long || rest.length ? m.body : '', img, chat: m.id });
   } catch (e) { fail(e) } finally { b.disabled = false }
 }
@@ -343,6 +349,82 @@ async function openFromChat(n) {
   const log = $('#tcl'); tc.back = log.scrollHeight - log.scrollTop;
   openTask(n); if (!$('#peek').classList.contains('on')) tc.back = null;
 }
+/* ----- Voice notes ----- */
+const VOICE_MAX = 300; // seconds
+const mmss = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') };
+/* One player for the page, kept outside the message list so redrawing the list never cuts it off. key: a file id, or "draft". */
+const vp = { a: new Audio(), key: '' };
+const voiceBar = (key, secs) => `<div class="tcv" data-v="${esc(key)}" data-s="${+secs}"><button type="button" class="tcvp" aria-label="Play voice note">${I('play')}</button><input type="range" min="0" max="100" step="0.5" value="0" aria-label="Position in voice note"><span class="tcvt">${mmss(secs)}</span></div>`;
+/* Recordings often don't say how long they are, so the saved length is used until the player knows better. */
+const voiceLen = el => el.dataset.v === vp.key && vp.a.duration > 0 && isFinite(vp.a.duration) ? vp.a.duration : +el.dataset.s;
+function paintVoice() {
+  $$('.tcv').forEach(el => {
+    const on = el.dataset.v === vp.key, at = on ? vp.a.currentTime : 0, len = voiceLen(el), playing = on && !vp.a.paused, b = $('.tcvp', el), bar = $('input', el);
+    if (b.dataset.on !== String(playing)) { b.dataset.on = playing; b.innerHTML = I(playing ? 'pause' : 'play'); b.setAttribute('aria-label', playing ? 'Pause voice note' : 'Play voice note') }
+    bar.value = len ? Math.min(100, at / len * 100) : 0; bar.setAttribute('aria-valuetext', `${mmss(at)} of ${mmss(len)}`); $('.tcvt', el).textContent = mmss(at || playing ? at : len);
+  });
+}
+['timeupdate', 'play', 'pause', 'durationchange'].forEach(t => vp.a.addEventListener(t, paintVoice));
+vp.a.addEventListener('ended', () => { vp.a.currentTime = 0; paintVoice() });
+function loadVoice(key) { if (vp.key !== key) { vp.a.pause(); vp.key = key; vp.a.src = key === 'draft' ? tc.voice.url : '/api/files/' + key } }
+function playVoice(key) {
+  if (tc.rec) return toast('Finish recording first');
+  loadVoice(key);
+  if (vp.a.paused) vp.a.play().catch(e => { if (e.name === 'AbortError') return; console.error(e); vp.key = ''; paintVoice(); toast('This voice note could not be played') }); else vp.a.pause();
+}
+document.addEventListener('click', e => { const b = e.target.closest('.tcvp'); if (b) playVoice(b.closest('.tcv').dataset.v) });
+document.addEventListener('input', e => { const el = e.target.closest('.tcv'); if (el) { const to = e.target.value / 100; loadVoice(el.dataset.v); vp.a.currentTime = to * voiceLen(el); paintVoice() } });
+function dropVoice() { const v = tc.voice; if (!v) return; if (vp.key === 'draft') { vp.a.pause(); vp.a.removeAttribute('src'); vp.key = '' } URL.revokeObjectURL(v.url); tc.voice = null; drawVoice() }
+
+/* tc.rec: the recording in progress. tc.voice: a finished one waiting to be sent. */
+async function startRec() {
+  if (tc.rec || tc.sending) return;
+  if (tc.voice) return toast('Send or remove this voice note first');
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('This browser can’t record voice notes');
+  vp.a.pause(); const rec = tc.rec = { parts: [], size: 0, bars: [] }; drawVoice();
+  try {
+    rec.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    if (tc.rec !== rec) return rec.stream.getTracks().forEach(t => t.stop()); // cancelled while the browser was asking
+    // MP4 first: every phone and computer can play it.
+    const type = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t));
+    rec.r = new MediaRecorder(rec.stream, { ...(type && { mimeType: type }), audioBitsPerSecond: 64000 });
+    rec.r.ondataavailable = e => { if (e.data.size) { rec.parts.push(e.data); rec.size += e.data.size } if (rec.size > 3.8 * 1024 * 1024) stopRec() }; // uploads can be up to 4 MB
+    rec.done = new Promise(ok => { rec.r.onstop = () => { endRec(rec); ok() } });
+    rec.r.start(1000); rec.t0 = performance.now();
+  } catch (e) {
+    console.error(e); rec.stream?.getTracks().forEach(t => t.stop()); if (tc.rec !== rec) return; tc.rec = null; drawVoice();
+    return toast(e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this site, then try again.' : e.name === 'NotFoundError' ? 'No microphone was found on this device' : 'The microphone could not be started. Try again.');
+  }
+  let level = () => 0;
+  try {
+    const C = window.AudioContext || window.webkitAudioContext; rec.ctx = new C(); const an = rec.ctx.createAnalyser(), d = new Uint8Array(an.fftSize = 512);
+    rec.ctx.createMediaStreamSource(rec.stream).connect(an); level = () => { an.getByteTimeDomainData(d); return Math.min(1, Math.max(...d.map(x => Math.abs(x - 128))) / 50) };
+  } catch (e) { console.error(e) } // only the moving bars need this
+  rec.tick = setInterval(() => { rec.bars = [...rec.bars, level()].slice(-32); if ((performance.now() - rec.t0) / 1000 >= VOICE_MAX) { stopRec(); toast('Voice notes can be up to 5 minutes') } else drawRec() }, 100);
+  drawVoice();
+}
+function stopRec() { const rec = tc.rec; if (!rec) return; if (!rec.r) { tc.rec = null; return drawVoice() } if (rec.r.state !== 'inactive') { rec.secs = (performance.now() - rec.t0) / 1000; rec.r.stop() } return rec.done }
+function endRec(rec) {
+  clearInterval(rec.tick); rec.stream.getTracks().forEach(t => t.stop()); rec.ctx?.close().catch(() => {}); if (tc.rec === rec) tc.rec = null;
+  const secs = rec.secs ?? (performance.now() - rec.t0) / 1000; // no secs: the phone or browser ended it, for example for a call
+  if (!rec.drop) { if (secs < 1 || !rec.size) toast('That was too short. Record for at least a second.'); else { const blob = new Blob(rec.parts, { type: rec.r.mimeType.split(';')[0] }); tc.voice = { blob, url: URL.createObjectURL(blob), secs: Math.max(1, Math.round(secs)) } } }
+  drawVoice();
+}
+function drawRec() {
+  const t = $('#tcrt'); if (!t || !tc.rec) return; t.textContent = mmss(Math.floor((performance.now() - tc.rec.t0) / 1000));
+  $$('#tcrb i').forEach((x, i, all) => { x.style.height = 3 + 21 * (tc.rec.bars[tc.rec.bars.length - all.length + i] || 0) + 'px' });
+}
+function drawVoice() {
+  const box = $('#tcvr'); if (!box) return; const rec = tc.rec, mic = $('#tcmic'); mic.disabled = !!rec;
+  const bin = `<button type="button" class="btn ghost sm" id="tcvx" aria-label="Delete voice note">${I('trash')}</button>`;
+  box.innerHTML = rec ? (rec.r ? `${bin}<i class="tcdot"></i><span id="tcrt">0:00</span><span id="tcrb" aria-hidden="true">${'<i></i>'.repeat(32)}</span><button type="button" class="btn sm" id="tcstop">${I('stop')}Stop</button>` : '<span class="muted">Allow the microphone to start recording…</span>') : tc.voice ? bin + voiceBar('draft', tc.voice.secs) : '';
+  if (rec?.r) drawRec(); paintVoice();
+  const x = $('#tcvx'), st = $('#tcstop'); if (st) st.onclick = stopRec;
+  if (x) x.onclick = () => { if (tc.sending) return; if (tc.rec) { tc.rec.drop = true; stopRec() } else dropVoice(); $('#tcmic').focus() };
+}
+/* Leaving the chat stops the recording but keeps it, ready to send on coming back. */
+addEventListener('hashchange', () => { if (!onChat()) { stopRec(); vp.a.pause() } });
+
 function drawChatImgs() {
   const box = $('#tcimg'); if (!box) return;
   box.innerHTML = tc.img.map((id, i) => `<div class="timg"><button type="button" class="tv" data-ci="${i}" aria-label="Open image ${i + 1}"><img src="/api/files/${esc(id)}" alt=""></button><button type="button" class="tx" data-cx="${i}" aria-label="Remove image ${i + 1}">${I('x')}</button></div>`).join('') + '<div class="timg up"><span>Uploading…</span></div>'.repeat(tc.ups);
@@ -355,7 +437,7 @@ function addChatImgs(files) {
   list.slice(0, room).forEach(async f => { tc.ups++; drawChatImgs(); try { const r = await upload(await shrinkImg(f), 'chat-image'); tc.img = [...tc.img, r.id] } catch (e) { fail(e) } finally { tc.ups--; drawChatImgs() } });
 }
 A.chat = () => {
-  drawPush(); drawChatImgs(); drawChatLinks(); drawReply();
+  drawPush(); drawChatImgs(); drawChatLinks(); drawReply(); drawVoice();
   const box = $('#tct'), log = $('#tcl');
   const grow = () => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight + 2, 160) + 'px' };
   const hint = () => { box.placeholder = tc.kind === 'update' ? 'What did you finish?' : 'Message the team' };
@@ -371,6 +453,7 @@ A.chat = () => {
   $('#tcf').onsubmit = e => { e.preventDefault(); sendChat() };
   $('#tclb').onclick = () => pickTask($('#tcpick').hidden);
   $('#tca').onclick = () => $('#tcfile').click();
+  $('#tcmic').onclick = startRec;
   $('#tcfile').onchange = e => { addChatImgs(e.target.files); e.target.value = '' };
   $('#tcn').onclick = () => { log.scrollTop = log.scrollHeight; $('#tcn').hidden = true };
   // When the message box grows (a reply, a task, more lines), the newest message stays in view.
@@ -384,7 +467,7 @@ A.chat = () => {
     const img = e.target.closest('[data-mi]'), mk = e.target.closest('[data-mt]');
     const to = e.target.closest('[data-go]');
     if (to) return goToMessage(+to.dataset.go).catch(fail);
-    if (e.target.closest('[data-re]')) { tc.reply = { id: m.id, by: m.by, body: m.body.slice(0, 200), task: m.tasks?.[0]?.id }; drawReply(); return box.focus() }
+    if (e.target.closest('[data-re]')) { tc.reply = { id: m.id, by: m.by, body: m.body.slice(0, 200), voice: !!m.voice, task: m.tasks?.[0]?.id }; drawReply(); return box.focus() }
     if (img) viewImg(m.img, +img.dataset.mi); else if (mk) taskFromChat(m, mk);
     else if (e.target.closest('[data-md]') && confirm('Delete this message for everyone? This can’t be undone.')) {
       try { await api('DELETE', 'chat/' + m.id); tc.run++; tc.list = tc.list.filter(x => x !== m); tc.list.forEach(x => { if (x.reply?.id === m.id) x.reply = null }); if (tc.reply?.id === m.id) { tc.reply = null; drawReply() } drawChat() } catch (er) { fail(er) }

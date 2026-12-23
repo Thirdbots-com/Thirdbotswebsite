@@ -477,6 +477,23 @@ export async function saveTaskImage(me: Member, f: Upload) {
   return { id, name: f.name };
 }
 
+/** A recorded voice note for a chat message: MP4, WebM or Ogg audio, depending on the browser that recorded it. */
+export async function saveVoiceNote(me: Member, f: Upload) {
+  const b = f.bytes;
+  const mime = b.subarray(4, 8).toString('latin1') === 'ftyp' ? 'audio/mp4' : b.subarray(0, 4).toString('hex') === '1a45dfa3' ? 'audio/webm' : b.subarray(0, 4).toString('latin1') === 'OggS' ? 'audio/ogg' : null;
+  if (!mime) throw new HttpError(415, 'That recording could not be read. Record it again.');
+  return { id: await saveFile(me, { ...f, mime }) };
+}
+
+/** The part of a file a "Range" header asks for. iPhones only play audio that is served in parts. Null: send all of it. */
+export function byteRange(header: string | null, size: number): { start: number; end: number } | 'invalid' | null {
+  const m = header?.match(/^bytes=(\d*)-(\d*)$/);
+  if (!m || (!m[1] && !m[2])) return null;
+  const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+  const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  return start > end ? 'invalid' : { start, end };
+}
+
 const titleFrom = (name: string) => name.replace(/\.(md|markdown|txt|pdf)$/i, '').replace(/[_-]+/g, ' ').trim().replace(/^./, (c) => c.toUpperCase()).slice(0, 160) || 'Untitled';
 
 /** A doc made from an uploaded PDF, Markdown or text file. Markdown and text become editable text; a PDF is kept as the file. */
