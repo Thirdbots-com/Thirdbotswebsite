@@ -157,26 +157,30 @@ async function pushPick(k) {
   push.busy = true; push.pick = next; drawPush();
   try {
     if (!next.tasks && !next.chat) { await pushOff(); push.pick = { tasks: true, chat: true }; toast('Notifications are off for this device') }
-    else { const sub = await push.reg.pushManager.getSubscription(); push.pick = await api('POST', 'push/choose', { endpoint: sub?.endpoint, ...next }); toast(`${name} notifications are ${next[k] ? 'on' : 'off'} for this device`) }
+    else { const sub = await push.reg.pushManager.getSubscription(); push.pick = await api('POST', 'push/choose', { endpoint: sub?.endpoint, ...next }); toast(`${name.replace(/s$/, '')} notifications are ${next[k] ? 'on' : 'off'} for this device`) }
   } catch (e) { push.pick = was; fail(e) } finally { push.busy = false; drawPush(); ($(`[data-pk="${k}"]`) || $('#pon'))?.focus() }
 }
-const pushLater = () => { try { return localStorage.getItem('tb-push-later') === '1' } catch (_) { return false } };
+/* Tasks remembers its own "Not now", apart from My day and Team chat. */
+const laterKey = at => at === 'tasks' ? 'tb-push-later-tasks' : 'tb-push-later';
+const pushLater = at => { try { return localStorage.getItem(laterKey(at)) === '1' } catch (_) { return false } };
 function drawPush() {
   const box = $('#pushbox'); if (!box) return;
-  const home = box.dataset.at !== 'inbox', s = push.state;
-  if (s === 'checking' || (home && (s !== 'off' || pushLater())) || $('#appbox')?.childElementCount) { /* one card at a time */ box.innerHTML = ''; return }
-  const [title, text] = {
+  const at = box.dataset.at, home = at !== 'inbox', s = push.state;
+  const only = at === 'tasks' && s === 'on' && !push.pick.tasks; /* chat is on here, tasks are not */
+  const ask = s === 'off' || only;
+  if (s === 'checking' || (home && (!ask || pushLater(at))) || $('#appbox')?.childElementCount) { /* one card at a time */ box.innerHTML = ''; return }
+  const [title, text] = only ? ['Task notifications are off on this device', 'Turn them on to know when a task is assigned to you or gets a voice note.'] : {
     off: ['Get notified about tasks and chat', 'This device can tell you about new tasks, chat messages or both, even when the workspace is closed.'],
     on: ['Notifications are on for this device', 'Choose what this device tells you about. Your other devices keep their own choices.'],
     blocked: ['Notifications are blocked on this device', 'Allow notifications for team.thirdbots.com in your browser settings, then reload this page.'],
     install: ['Add the workspace to your Home Screen first', 'On iPhone and iPad: tap Share, then Add to Home Screen. Open Thirdbots from there and turn notifications on.'],
     none: ['This browser can’t show notifications', 'Open the workspace in Chrome or Edge to turn them on.'],
   }[s];
-  box.innerHTML = `<div class="card pushc"><span class="av lg" style="background:var(--ink)">${I('bell')}</span><span class="t"><b>${title}</b><small>${text}</small></span><span class="pa">${s === 'off' ? `${home ? '<button class="btn ghost sm" type="button" id="plater">Not now</button>' : ''}<button class="btn sm ink" type="button" id="pon" ${push.busy ? 'disabled' : ''}>${push.busy ? 'Turning on…' : 'Turn on'}</button>` : s === 'on' ? '<button class="btn sm" type="button" id="ptest">Send a test</button><button class="btn ghost sm" type="button" id="poff">Turn off</button>' : ''}</span>${s === 'on' ? `<div class="pks">${PICKS.map(([k, n, d]) => `<button type="button" class="pkr" role="switch" aria-checked="${push.pick[k]}" data-pk="${k}"><span class="t"><b>${n}</b><small>${d}</small></span><i class="sw"></i></button>`).join('')}</div>` : ''}</div>`;
+  box.innerHTML = `<div class="card pushc"><span class="av lg" style="background:var(--ink)">${I('bell')}</span><span class="t"><b>${title}</b><small>${text}</small></span><span class="pa">${ask ? `${home ? '<button class="btn ghost sm" type="button" id="plater">Not now</button>' : ''}<button class="btn sm ink" type="button" id="pon" ${push.busy ? 'disabled' : ''}>${push.busy ? 'Turning on…' : 'Turn on'}</button>` : s === 'on' ? '<button class="btn sm" type="button" id="ptest">Send a test</button><button class="btn ghost sm" type="button" id="poff">Turn off</button>' : ''}</span>${s === 'on' && !only ? `<div class="pks">${PICKS.map(([k, n, d]) => `<button type="button" class="pkr" role="switch" aria-checked="${push.pick[k]}" data-pk="${k}"><span class="t"><b>${n}</b><small>${d}</small></span><i class="sw"></i></button>`).join('')}</div>` : ''}</div>`;
   $$('[data-pk]', box).forEach(b => b.onclick = () => pushPick(b.dataset.pk));
   const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn };
-  on('#pon', pushOn);
-  on('#plater', () => { try { localStorage.setItem('tb-push-later', '1') } catch (_) { /* asks again next time */ } drawPush(); toast('You can turn them on later in Inbox') });
+  on('#pon', only ? () => pushPick('tasks') : pushOn);
+  on('#plater', () => { try { localStorage.setItem(laterKey(at), '1') } catch (_) { /* asks again next time */ } drawPush(); toast('You can turn them on later in Inbox') });
   on('#poff', async () => { try { await pushOff(); toast('Notifications are off for this device') } catch (e) { fail(e) } drawPush() });
   on('#ptest', async () => { try { await api('POST', 'push/test'); toast('Test sent') } catch (e) { fail(e) } });
 }
@@ -703,6 +707,7 @@ A.settings = () => {
 
 /* ---------- Tasks ---------- */
 R.tasks = () => `<div class="ph"><div><h1>Tasks</h1><p>Everything the team is working on, from backlog to done.</p></div><div style="display:flex;gap:8px"><div class="seg">${[['board', 'Board'], ['list', 'List']].map(([k, n]) => `<button class="${ui.view === k ? 'on' : ''}" data-v="${k}">${n}</button>`).join('')}</div><button class="btn ink" id="newt">${I('plus')}New task</button></div></div>
+<div id="pushbox" data-at="tasks"></div>
 <div class="filt"><button class="btn sm ${ui.mine ? 'ink' : ''}" id="mine">Assigned to me</button><select id="fpj" style="width:auto;height:28px;font-size:12.5px"><option value="">All projects</option>${Object.entries(PJ).map(([k, [n]]) => `<option value="${k}" ${ui.pj === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><span class="muted small hide-s">Drag cards between columns to change their status.</span></div>
 <div id="tw"></div>`;
 const vis = () => S.tasks.filter(t => (!ui.mine || t.a === ME.id) && (!ui.pj || t.pj === ui.pj));
@@ -718,7 +723,7 @@ function drawTasks() {
     $$('[data-addin]').forEach(b => b.onclick = () => newTask(b.dataset.addin));
   } else w.innerHTML = ST.map(([k, n]) => { const c = v.filter(t => t.s === k); return c.length ? `<div class="card lst" style="margin-bottom:12px"><div class="hd"><h3 style="display:flex;align-items:center;gap:8px"><span class="st ${k}"></span>${n} <span class="muted">${c.length}</span></h3></div>${c.map(trow).join('')}</div>` : '' }).join('') || `<div class="card">${empty('No tasks match.', 'Clear the filters to see everything.')}</div>`;
 }
-A.tasks = () => { drawTasks(); $$('[data-v]').forEach(b => b.onclick = () => { ui.view = b.dataset.v; go() }); $('#mine').onclick = () => { ui.mine = !ui.mine; go() }; $('#fpj').onchange = e => { ui.pj = e.target.value; go() }; $('#newt').onclick = () => newTask('todo') };
+A.tasks = () => { drawPush(); drawTasks(); $$('[data-v]').forEach(b => b.onclick = () => { ui.view = b.dataset.v; go() }); $('#mine').onclick = () => { ui.mine = !ui.mine; go() }; $('#fpj').onchange = e => { ui.pj = e.target.value; go() }; $('#newt').onclick = () => newTask('todo') };
 function newTask(s) { openTask(null, { id: null, t: '', s, p: 2, a: ME.id, d: '', l: '', pj: ui.pj || '', desc: '', img: [] }) }
 
 /* Recordings that are being saved to a task, or could not be. Kept by task number, so closing the panel doesn't lose them. */

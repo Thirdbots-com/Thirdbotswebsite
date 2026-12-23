@@ -352,7 +352,7 @@ aside.sb{position:fixed;left:0;top:0;bottom:0;width:260px;z-index:80;transform:t
 /* notifications on this device */
 #pushbox:empty{display:none}
 .pushc{display:flex;align-items:center;gap:14px;padding:14px 16px}
-[data-at=inbox] .pushc{margin-bottom:16px}
+[data-at=inbox] .pushc,[data-at=tasks] .pushc{margin-bottom:16px}
 .pushc .t{flex:1;min-width:0;display:grid;gap:2px}
 .pushc .t b{font-weight:500}
 .pushc .t small{color:var(--mu);font-size:13px;line-height:1.4}
