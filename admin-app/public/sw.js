@@ -15,9 +15,10 @@ async function lookingAtChat() {
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data.json() } catch (_) { /* shown with the default text */ }
   e.waitUntil((async () => {
-    if (d.tag === 'chat' && await lookingAtChat()) return (await panels()).forEach(c => c.postMessage({ type: 'chat' }));
+    const chat = /^chat/.test(d.tag || '');
+    if (chat && await lookingAtChat()) return (await panels()).forEach(c => c.postMessage({ type: 'chat' }));
     await self.registration.showNotification(d.title || 'Thirdbots', { body: d.body || 'You have a new notification.', tag: d.tag, renotify: !!d.tag, icon: '/icons/icon-192.png', data: { url: d.url || '/#inbox' } });
-    (await panels()).forEach(c => c.postMessage({ type: d.tag === 'chat' ? 'chat' : 'news' }));
+    (await panels()).forEach(c => c.postMessage({ type: chat ? 'chat' : 'news' }));
   })());
 });
 

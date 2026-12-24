@@ -467,6 +467,22 @@ body:has(.chatv) .toast{bottom:calc(200px + env(safe-area-inset-bottom))}
 /* iPhones zoom the page when a smaller field is tapped */
 @media (pointer:coarse){input:not([type=checkbox],[type=radio],[type=file]),select,textarea:not(.serif){font-size:16px!important}}
 
+/* tagging people in chat */
+.tcadd{display:flex;gap:8px}
+.tcadd b{font-weight:500}
+.tctag{color:var(--info);font-weight:500}
+.tctag.you{padding:1px 4px;border-radius:5px;background:var(--infob)}
+.tcm.tagme{margin:0 -8px;padding-left:8px;padding-right:8px;border-radius:9px;background:rgba(61,90,153,.06)}
+.tcwho{display:grid;max-height:212px;overflow:auto;overscroll-behavior:contain}
+.tcwho[hidden]{display:none}
+.tcwho button{display:flex;align-items:center;gap:10px;min-height:42px;padding:5px 10px;border:0;border-radius:8px;background:transparent;text-align:left}
+.tcwho button:hover,.tcwho button.at{background:var(--hov)}
+.tcwho b{font-weight:500;font-size:13.5px}
+.tcwho small{color:var(--mu);font-size:12px;margin:0}
+.tcwho .av{flex:none}
+.tcall{background:var(--mu)}
+@media (max-width:640px){.tcwho{max-height:170px}#tcat span{display:none}}
+
 /* voice notes in chat */
 .tcvr{display:flex;align-items:center;gap:10px;min-height:38px;font-size:13px}
 .tcvr:empty{display:none}

@@ -69,6 +69,7 @@ const GRP = { analytics: 'Website', homepage: 'Website', pages: 'Website', leads
 let ui = { range: 30, view: 'board', mine: false, pj: '', pol: 'privacy', set: 'brand' };
 function go() {
   const [r, arg] = (location.hash.slice(1) || 'home').split('/'); const k = T[r] ? r : 'home';
+  if (k === 'chat' && arg) { tc.goto = +arg; history.replaceState(null, '', '#chat') } // a link to one message
   $$('.nv[href],.tbar a').forEach(a => { const on = a.getAttribute('href') === '#' + k; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') });
   $('#crumb').innerHTML = (GRP[k] ? `<span>${GRP[k]}</span><span>/</span>` : '') + `<b>${T[k]}</b>`;
   $('#view').classList.toggle('chatv', k === 'chat');
@@ -202,10 +203,26 @@ navigator.serviceWorker?.addEventListener('message', async e => {
 
 /* ---------- Team chat ---------- */
 /* tc.list: messages on screen, oldest first. While the page is open it checks for new ones every 5 seconds, or every 30 when it has been quiet. */
-const tc = { list: [], more: false, only: '', kind: 'message', draft: '', img: [], tasks: [], reply: null, voice: null, ups: 0, sending: false, unread: null, busyAt: Date.now(), read: 0, run: 0, seen: '', back: null };
-const onChat = () => location.hash === '#chat';
+const tc = { list: [], more: false, only: '', kind: 'message', draft: '', img: [], tasks: [], reply: null, voice: null, ups: 0, sending: false, unread: null, busyAt: Date.now(), read: 0, run: 0, seen: '', back: null, goto: 0 };
+const onChat = () => /^#chat(\/|$)/.test(location.hash);
 const pageTitle = document.title;
-const chatText = s => esc(s).replace(/(https?:\/\/[^\s<]+?)(?=(?:&quot;|&#39;|&gt;|[.,;:!?)])*(?:\s|$))|\bTB-(\d+)\b/g, (m, url, n) => url ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>` : `<a href="#tasks/${n}">TB-${n}</a>`).replace(/\n/g, '<br>');
+/* Who can be tagged: every name, a first name when only one person has it, and everyone. lib/chat.ts (taggedIn) decides who is told by the same rules, so keep the two in step. */
+const tagName = m => m.name?.trim() || m.email.split('@')[0];
+let rules = { team: null };
+function tagRules() {
+  if (rules.team === S.team) return rules;
+  const team = S.team.filter(m => m.active), names = team.map(m => ({ id: m.id, name: tagName(m).toLowerCase() })), first = n => n.split(/\s+/)[0], ids = new Map();
+  names.forEach(m => ids.set(m.name, [...(ids.get(m.name) || []), m.id]));
+  names.forEach(m => { const f = first(m.name); if (f !== m.name && names.filter(x => first(x.name) === f).length === 1) ids.set(f, [...(ids.get(f) || []), m.id]) });
+  ['everyone', 'all'].forEach(l => ids.set(l, team.map(m => m.id)));
+  // Matched against text that is already escaped, so the names are escaped too.
+  const safe = new Map([...ids].map(([l, v]) => [esc(l), v])), any = [...safe.keys()].sort((a, b) => b.length - a.length).map(l => l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const tag = `(^|[^\\p{L}\\p{N}_.@/=-])@(${any})(?![\\p{L}\\p{N}_])`;
+  return rules = { team: S.team, ids: safe, tag: new RegExp(tag, 'giu'), all: new RegExp(`(https?://[^\\s<]+?)(?=(?:&quot;|&#39;|&gt;|[.,;:!?)])*(?:\\s|$))|\\bTB-(\\d+)\\b|${tag}`, 'giu') };
+}
+const tagsMe = m => m.by !== ME.id && [...esc(m.body).matchAll(tagRules().tag)].some(f => tagRules().ids.get(f[2].toLowerCase())?.includes(ME.id));
+const chatText = s => esc(s).replace(tagRules().all, (m, url, n, pre, who) => url ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>` : n ? (m.startsWith('TB') ? `<a href="#tasks/${n}">TB-${n}</a>` : m)
+  : `${pre}<span class="tctag${tagRules().ids.get(who.toLowerCase())?.includes(ME.id) ? ' you' : ''}">@${who}</span>`).replace(/\n/g, '<br>');
 const clock = t => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 const chatDay = t => { const d = iso(new Date(t)), f = fmt(d); return f === 'Today' || f === 'Yesterday' ? f : new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) };
 
@@ -213,10 +230,10 @@ R.chat = () => `<div class="ph"><div><h1>Team chat</h1><p>Talk about work and po
  <div class="seg">${[['', 'Everything'], ['update', 'Work updates']].map(([k, n]) => `<button type="button" class="${tc.only === k ? 'on' : ''}" data-tco="${k}" aria-pressed="${tc.only === k}">${n}</button>`).join('')}</div></div>
 <div id="pushbox" data-at="chat"></div>
 <div class="card tcw"><div class="tcl" id="tcl" tabindex="0" role="log" aria-label="Messages"></div><button type="button" class="btn sm ink tcn" id="tcn" hidden>${I('down')}New messages</button>
-<form class="tcf" id="tcf"><div class="tct2"><div class="seg">${[['message', 'Message'], ['update', 'Work update']].map(([k, n]) => `<button type="button" class="${tc.kind === k ? 'on' : ''}" data-tck="${k}" aria-pressed="${tc.kind === k}">${n}</button>`).join('')}</div><button type="button" class="btn sm" id="tclb" aria-expanded="false" aria-controls="tcpick">${I('check')}Link task</button></div>
-<div class="tcpick" id="tcpick" hidden></div><div class="tcre" id="tcre"></div><div class="tclinks" id="tclinks"></div><div class="timgs" id="tcimg"></div><div class="tcvr" id="tcvr"></div>
+<form class="tcf" id="tcf"><div class="tct2"><div class="seg">${[['message', 'Message'], ['update', 'Work update']].map(([k, n]) => `<button type="button" class="${tc.kind === k ? 'on' : ''}" data-tck="${k}" aria-pressed="${tc.kind === k}">${n}</button>`).join('')}</div><div class="tcadd"><button type="button" class="btn sm" id="tcat" aria-label="Tag someone"><b>@</b><span>Tag</span></button><button type="button" class="btn sm" id="tclb" aria-expanded="false" aria-controls="tcpick">${I('check')}Link task</button></div></div>
+<div class="tcpick" id="tcpick" hidden></div><div class="tcre" id="tcre"></div><div class="tclinks" id="tclinks"></div><div class="timgs" id="tcimg"></div><div class="tcvr" id="tcvr"></div><div class="tcwho" id="tcwho" role="listbox" aria-label="People to tag" hidden></div>
 <div class="tci"><button type="button" class="btn ghost" id="tca" aria-label="Add image">${I('img')}</button><input type="file" id="tcfile" accept="image/png,image/jpeg,image/webp" multiple hidden><button type="button" class="btn ghost" id="tcmic" aria-label="Record a voice note">${I('mic')}</button>
-<label class="sr" for="tct">Message</label><textarea id="tct" rows="1" maxlength="4000">${esc(tc.draft)}</textarea><button class="btn ink" type="submit" id="tcs" aria-label="Send">${I('send')}<span>Send</span></button></div></form></div>`;
+<label class="sr" for="tct">Message</label><textarea id="tct" rows="1" maxlength="4000" aria-autocomplete="list" aria-controls="tcwho">${esc(tc.draft)}</textarea><button class="btn ink" type="submit" id="tcs" aria-label="Send">${I('send')}<span>Send</span></button></div></form></div>`;
 
 /* A linked task: its number, title, status and who it's for. */
 const taskCard = t => `<button type="button" class="tcard" data-lt="${t.id}"><span class="st ${esc(t.s)}"></span><span class="t"><b>${esc(t.t || 'Untitled')}</b><small>TB-${t.id} · ${esc(stName(t.s))}${t.a && PEOPLE[t.a] ? ' · ' + esc(PEOPLE[t.a].name) : ''}</small></span></button>`;
@@ -224,7 +241,7 @@ const taskCard = t => `<button type="button" class="tcard" data-lt="${t.id}"><sp
 const quoteText = q => q.body.replace(/\s+/g, ' ') || (q.voice ? 'Voice note' : q.task ? 'TB-' + q.task : 'Image');
 const quoteName = q => q.by === ME.id ? 'You' : PEOPLE[q.by]?.name || 'Former member';
 const chatRow = m => { const p = PEOPLE[m.by], up = m.kind === 'update', mine = m.by === ME.id;
-  return `<div class="tcm" data-m="${m.id}">${av(m.by)}<div class="tcb"><div><b>${esc(p?.name || 'Former member')}</b> <small>${clock(m.at)}</small>${up ? ` <span class="chip ok">${I('check')}Work update</span>` : ''}</div>
+  return `<div class="tcm${tagsMe(m) ? ' tagme' : ''}" data-m="${m.id}">${av(m.by)}<div class="tcb"><div><b>${esc(p?.name || 'Former member')}</b> <small>${clock(m.at)}</small>${up ? ` <span class="chip ok">${I('check')}Work update</span>` : ''}</div>
   ${m.reply ? `<button type="button" class="tcq" data-go="${m.reply.id}" aria-label="Go to the message from ${esc(quoteName(m.reply))}"><b>${esc(quoteName(m.reply))}</b><span>${esc(quoteText(m.reply))}</span></button>` : ''}
   ${m.body ? `<div class="tcx${up ? ' up' : ''}">${chatText(m.body)}</div>` : ''}
   ${m.voice ? voiceBar(m.voice.id, m.voice.secs) : ''}
@@ -259,20 +276,26 @@ async function loadChat(how) {
   const box = $('#tcl'), away = box && box.childElementCount && box.scrollHeight - box.scrollTop - box.clientHeight >= 60;
   drawChat(how); if (fresh && away && last && how !== 'end') $('#tcn').hidden = false;
   if (!tc.only) await readChat();
+  if (fresh && r.messages.some(m => m.id > last && tagsMe(m))) await news(); // the tag is in the inbox too
 }
 /* The newest message counts as read once it has been on screen in a window someone is looking at. */
 async function readChat() {
   const id = tc.list.at(-1)?.id || 0; if (document.hidden) return;
   if (id > tc.read) { await api('POST', 'chat/read', { id }); tc.read = id }
-  tc.unread = 0; counts();
+  tc.unread = 0; S.inbox.forEach(n => { if (!n.read_at && isTag(n) && +n.link.slice(6) <= id) n.read_at = new Date().toISOString() }); counts();
 }
+/* An inbox item for a tag in the chat. It links to the message. */
+const isTag = n => /^#chat\/\d+$/.test(n.link || '');
+const unreadTags = () => S.inbox.filter(n => !n.read_at && isTag(n));
 async function olderChat() {
   const b = $('#tcmore'), only = tc.only; b.disabled = true;
   try { const r = await api('GET', chatPath(tc.list[0].id)); if (only !== tc.only) return; tc.list = [...r.messages.filter(m => m.id < tc.list[0].id), ...tc.list]; tc.more = r.more; drawChat('older') } catch (e) { b.disabled = false; fail(e) }
 }
 async function checkUnread() {
-  const r = await api('GET', 'chat/unread'); if (onChat()) return;
-  if (tc.unread !== null && r.unread > tc.unread && !(push.state === 'on' && !push.pick.chat)) toast(`New chat message from ${PEOPLE[r.by]?.name || 'the team'}`);
+  const r = await api('GET', 'chat/unread'), had = new Set(unreadTags().map(n => n.id)); if (onChat()) return;
+  if (r.tags > had.size) { await news(); if (location.hash === '#inbox' && !$('#peek').classList.contains('on')) go(); if (onChat()) return }
+  const tag = unreadTags().find(n => !had.has(n.id));
+  if (tc.unread !== null && r.unread > tc.unread && !(push.state === 'on' && !push.pick.chat)) toast(tag ? tag.title : `New chat message from ${PEOPLE[r.by]?.name || 'the team'}`);
   tc.unread = r.unread; counts();
 }
 let tick = 0;
@@ -325,6 +348,36 @@ async function goToMessage(id) {
   drawChat('older');
   const row = $(`#tcl [data-m="${id}"]`); if (!row) return toast('That message could not be found');
   row.scrollIntoView({ block: 'center' }); row.classList.remove('hit'); void row.offsetWidth; row.classList.add('hit');
+}
+/* The list of people that opens while typing @. at: the highlighted row. off: closed with Escape until the @ word changes. */
+const who = { list: [], at: 0, from: 0, off: null };
+function closeWho() { who.list = []; const b = $('#tcwho'); if (b) { b.hidden = true; b.innerHTML = ''; $('#tct').removeAttribute('aria-activedescendant') } }
+function drawWho() {
+  const box = $('#tct'), el = $('#tcwho'), caret = box.selectionStart, typed = caret === box.selectionEnd && box.value.slice(0, caret).match(/(?:^|[^\p{L}\p{N}_.@/=-])@([^\n@]{0,40})$/u);
+  if (!typed) { who.off = null; return closeWho() }
+  const q = typed[1].toLowerCase(), from = caret - typed[1].length - 1, key = from + q; if (who.off === key) return closeWho(); who.off = null;
+  const hit = n => n.toLowerCase().startsWith(q) || (q && n.toLowerCase().split(/\s+/).some(w => w.startsWith(q)));
+  const list = S.team.filter(m => m.active && m.id !== ME.id).map(m => ({ id: m.id, name: tagName(m), sub: m.title || '' })).sort((a, b) => a.name.localeCompare(b.name)).concat({ id: '', name: 'everyone', sub: 'Tag the whole team' }).filter(p => hit(p.name));
+  if (!list.length) return closeWho();
+  if (list.map(p => p.id).join() !== who.list.map(p => p.id).join()) who.at = 0;
+  who.list = list; who.from = from; el.hidden = false; if (!$('#tcpick').hidden) pickTask(false);
+  el.innerHTML = list.map((p, i) => `<button type="button" role="option" tabindex="-1" id="tcw${i}" class="${i === who.at ? 'at' : ''}" aria-selected="${i === who.at}" data-w="${i}">${p.id ? av(p.id) : '<span class="av tcall">@</span>'}<b>${esc(p.name)}</b><small>${esc(p.sub)}</small></button>`).join('');
+  box.setAttribute('aria-activedescendant', 'tcw' + who.at); $('.at', el).scrollIntoView({ block: 'nearest' });
+}
+function pickWho(i) {
+  const box = $('#tct'), p = who.list[i], end = box.selectionStart, gap = /^\s/.test(box.value.slice(end)) ? '' : ' ';
+  if (box.value.length - (end - who.from) + p.name.length + 2 > 4000) return toast('This message is too long to add a tag');
+  box.setRangeText('@' + p.name + gap, who.from, end, 'end'); if (!gap) box.selectionStart = box.selectionEnd = box.selectionEnd + 1;
+  who.off = who.from + p.name.toLowerCase() + ' '; closeWho(); box.focus(); box.dispatchEvent(new Event('input'));
+}
+/* Keys while the list is open. Returns true when the list used the key. */
+function whoKey(e) {
+  if (!who.list.length || e.isComposing) return false;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { who.at = (who.at + (e.key === 'ArrowDown' ? 1 : -1) + who.list.length) % who.list.length; drawWho() }
+  else if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && !e.shiftKey)) pickWho(who.at);
+  else if (e.key === 'Escape') { const b = $('#tct'); who.off = who.from + b.value.slice(who.from + 1, b.selectionStart).toLowerCase(); closeWho() }
+  else return false;
+  e.preventDefault(); return true;
 }
 /* Tasks picked for the message being written. */
 function drawChatLinks() {
@@ -463,12 +516,23 @@ A.chat = () => {
   const hint = () => { box.placeholder = tc.kind === 'update' ? 'What did you finish?' : 'Message the team' };
   hint(); grow();
   if (tc.list.length) drawChat(tc.back === null ? 'end' : 'back'); else log.innerHTML = '';
-  loadChat().catch(e => { if (!tc.list.length) log.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; else fail(e) });
+  const at = tc.goto; tc.goto = 0;
+  loadChat().then(() => at && onChat() ? goToMessage(at) : null).catch(e => { if (!tc.list.length) log.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; else fail(e) });
   $$('[data-tco]').forEach(b => b.onclick = () => { if (tc.only === b.dataset.tco) return; tc.only = b.dataset.tco; tc.list = []; tc.more = false; tc.seen = ''; go() });
   $$('[data-tck]').forEach(b => b.onclick = () => { tc.kind = b.dataset.tck; $$('[data-tck]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b) }); hint(); box.focus() });
-  box.oninput = () => { tc.draft = box.value; tc.busyAt = Date.now(); grow() };
+  closeWho();
+  box.oninput = () => { tc.draft = box.value; tc.busyAt = Date.now(); grow(); drawWho() };
+  box.onclick = drawWho; box.onblur = closeWho;
+  box.onkeyup = e => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) drawWho() };
+  $('#tcwho').onmousedown = e => e.preventDefault(); // keeps the message box, and a phone's keyboard, active
+  $('#tcwho').onclick = e => { const b = e.target.closest('[data-w]'); if (b) pickWho(+b.dataset.w) };
+  $('#tcat').onmousedown = e => e.preventDefault();
+  $('#tcat').onclick = () => {
+    if (tc.sending) return; box.focus(); const s = box.selectionStart; if (box.value.length > 3998) return toast('This message is too long to add a tag');
+    who.off = null; box.setRangeText((s && !/\s/.test(box.value[s - 1]) ? ' ' : '') + '@', s, box.selectionEnd, 'end'); box.dispatchEvent(new Event('input'));
+  };
   // Enter sends on a computer. On a phone it starts a new line, and the Send button sends.
-  box.onkeydown = e => { if (e.key === 'Escape' && tc.reply) { tc.reply = null; return drawReply() } if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); sendChat() } };
+  box.onkeydown = e => { if (whoKey(e)) return; if (e.key === 'Escape' && tc.reply) { tc.reply = null; return drawReply() } if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); sendChat() } };
   box.onpaste = e => { const f = [...(e.clipboardData?.files || [])].filter(x => /^image\//.test(x.type)); if (f.length) { e.preventDefault(); addChatImgs(f) } };
   $('#tcf').onsubmit = e => { e.preventDefault(); sendChat() };
   $('#tclb').onclick = () => pickTask($('#tcpick').hidden);
@@ -538,9 +602,9 @@ A.home = () => {
 
 /* ---------- Inbox ---------- */
 const KIND = { mention: ['info', 'Comment'], review: ['', 'Review'], assigned: ['', 'Assigned'], overdue: ['bad', 'Overdue'], lead: ['ok', 'Lead'], system: ['', 'Update'] };
-R.inbox = () => `<div class="ph"><div><h1>Inbox</h1><p>Assignments, reviews, comments and new leads.</p></div>${S.inbox.some(n => !n.read_at) ? '<button class="btn" id="readall">Mark all read</button>' : ''}</div>
+R.inbox = () => `<div class="ph"><div><h1>Inbox</h1><p>Assignments, tags, reviews, comments and new leads.</p></div>${S.inbox.some(n => !n.read_at) ? '<button class="btn" id="readall">Mark all read</button>' : ''}</div>
 <div id="pushbox" data-at="inbox"></div>
-<div class="card">${S.inbox.map(n => `<div class="li" style="${n.read_at ? 'opacity:.6' : ''}"><span class="av" style="background:#949089">${I(n.kind === 'lead' ? 'user' : 'bell')}</span><span class="t"><b>${esc(n.title)}</b><small>${ago(n.created_at)}</small></span><span class="chip ${KIND[n.kind]?.[0] || ''}">${KIND[n.kind]?.[1] || ''}</span>${n.link ? `<a class="btn sm" href="${esc(n.link)}">Open</a>` : ''}</div>`).join('') || empty('All caught up.', 'When someone assigns you a task or a lead comes in, it shows up here.')}</div>`;
+<div class="card">${S.inbox.map(n => `<div class="li" style="${n.read_at ? 'opacity:.6' : ''}"><span class="av" style="background:#949089">${I(n.kind === 'lead' ? 'user' : 'bell')}</span><span class="t"><b>${esc(n.title)}</b><small>${ago(n.created_at)}</small></span><span class="chip ${KIND[n.kind]?.[0] || ''}">${isTag(n) ? 'Tag' : KIND[n.kind]?.[1] || ''}</span>${n.link ? `<a class="btn sm" href="${esc(n.link)}">Open</a>` : ''}</div>`).join('') || empty('All caught up.', 'When someone assigns you a task or a lead comes in, it shows up here.')}</div>`;
 A.inbox = () => { drawPush(); const b = $('#readall'); if (b) b.onclick = async () => { try { await api('POST', 'inbox/read'); S.inbox.forEach(n => n.read_at = n.read_at || new Date().toISOString()); go() } catch (e) { fail(e) } } };
 
 /* ---------- Analytics ---------- */

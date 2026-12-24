@@ -36,6 +36,25 @@ const messageId = (raw: string) => {
   return id;
 };
 
+/**
+ * Who a message tags. "@Name" tags that person, a first name is enough when only one person has it, and "@everyone" or "@all" tags the whole team.
+ * public/app.js highlights tags by the same rules (tagRules), so keep the two in step.
+ */
+export function taggedIn(body: string, team: { id: string; name: string | null; email: string }[]) {
+  const labels = new Map<string, string[]>();
+  const add = (label: string, id: string) => labels.set(label, [...(labels.get(label) ?? []), id]);
+  const names = team.map((m) => ({ id: m.id, name: (m.name?.trim() || m.email.split('@')[0]).toLowerCase() }));
+  names.forEach((m) => add(m.name, m.id));
+  names.forEach((m) => {
+    const first = m.name.split(/\s+/)[0];
+    if (first !== m.name && names.filter((x) => x.name.split(/\s+/)[0] === first).length === 1) add(first, m.id);
+  });
+  for (const all of ['everyone', 'all']) labels.set(all, team.map((m) => m.id));
+  const any = [...labels.keys()].sort((a, b) => b.length - a.length).map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const found = body.matchAll(new RegExp(`(^|[^\\p{L}\\p{N}_.@/=-])@(${any})(?![\\p{L}\\p{N}_])`, 'giu'));
+  return [...new Set([...found].flatMap((f) => labels.get(f[2].toLowerCase()) ?? []))];
+}
+
 /** Linked tasks are read fresh each time, so a card shows the task's title and status as they are now. Deleted tasks drop off. */
 async function chatRows(where: { id?: number; before?: number | null; only?: string | null }, limit: number) {
   return sql`select m.id, m.member_id, m.kind, m.body, m.images, m.voice, m.voice_secs, m.created_at, t.number as task,
@@ -57,12 +76,15 @@ export async function listChat(before: string | null, kind: string | null) {
   return { messages: rows.slice(0, PAGE).reverse().map(out), more: rows.length > PAGE };
 }
 
-/** How many messages from other people are waiting, and who wrote the latest one. */
+/** How many messages from other people are waiting, who wrote the latest one, and how many of this person's tags are unread. */
 export async function chatUnread(me: Member) {
-  const rows = await sql`select member_id, count(*) over ()::int as n from public.chat_messages
-    where id > coalesce((select last_id from public.chat_reads where member_id = ${me.id}), 0) and member_id is distinct from ${me.id}
-    order by id desc limit 1`;
-  return { unread: (rows[0]?.n as number) ?? 0, by: (rows[0]?.member_id as string) ?? '' };
+  const [rows, [t]] = await Promise.all([
+    sql`select member_id, count(*) over ()::int as n from public.chat_messages
+      where id > coalesce((select last_id from public.chat_reads where member_id = ${me.id}), 0) and member_id is distinct from ${me.id}
+      order by id desc limit 1`,
+    sql`select count(*)::int as n from public.notifications where member_id = ${me.id} and read_at is null and link like '#chat/%'`,
+  ]);
+  return { unread: (rows[0]?.n as number) ?? 0, by: (rows[0]?.member_id as string) ?? '', tags: t.n as number };
 }
 
 export async function markChatRead(me: Member, raw: unknown) {
@@ -71,9 +93,12 @@ export async function markChatRead(me: Member, raw: unknown) {
   await sql`insert into public.chat_reads (member_id, last_id)
     values (${me.id}, least(${id}::int, (select coalesce(max(id), 0) from public.chat_messages)))
     on conflict (member_id) do update set last_id = greatest(public.chat_reads.last_id, excluded.last_id)`;
+  // A tag seen in the chat doesn't need to wait in the inbox as well.
+  await sql`update public.notifications set read_at = now() where member_id = ${me.id} and read_at is null
+    and case when link like '#chat/%' then split_part(link, '/', 2)::int <= ${id} else false end`;
 }
 
-/** Saves a message, then notifies everyone else on the devices where they turned notifications on. */
+/** Saves a message, puts it in the inbox of anyone it tags, then notifies everyone else on the devices where they turned notifications on. */
 export async function sendChat(me: Member, raw: unknown) {
   const v = MessageInput.parse(raw ?? {});
   if (v.img.length) {
@@ -99,13 +124,20 @@ export async function sendChat(me: Member, raw: unknown) {
     if (found.length !== numbers.length) throw new HttpError(400, 'One of the linked tasks no longer exists. Remove it and send again.');
   }
   if (v.reply && !(await sql`select 1 from public.chat_messages where id = ${v.reply}`).length) throw new HttpError(400, 'The message you are replying to was deleted. Remove the reply and send again.');
-  const [saved] = await sql`insert into public.chat_messages (member_id, kind, body, images, tasks, reply_to, voice, voice_secs) values (${me.id}, ${v.kind}, ${v.body}, ${v.img}, ${numbers}, ${v.reply}, ${v.voice?.id ?? null}, ${v.voice?.secs ?? null}) returning id`;
-  const message = out((await chatRows({ id: saved.id }, 1))[0]);
   const from = me.name || me.email.split('@')[0];
   const text = Array.from(v.body.replace(/\s+/g, ' '));
+  const team = (await sql`select id, name, email from public.team_members where active`) as { id: string; name: string | null; email: string }[];
+  const others = team.filter((m) => m.id !== me.id);
+  const tagged = taggedIn(v.body, team).filter((id) => id !== me.id);
+  const note = `${from} tagged you in Team chat: ${text.length > 120 ? text.slice(0, 119).join('') + '…' : text.join('')}`;
+  // One statement, so a message is never saved without its tags.
+  const [saved] = await sql`with m as (insert into public.chat_messages (member_id, kind, body, images, tasks, reply_to, voice, voice_secs) values (${me.id}, ${v.kind}, ${v.body}, ${v.img}, ${numbers}, ${v.reply}, ${v.voice?.id ?? null}, ${v.voice?.secs ?? null}) returning id),
+      n as (insert into public.notifications (member_id, kind, title, link) select t.id, 'mention', ${note}, '#chat/' || m.id from m, unnest(${tagged}::uuid[]) as t(id))
+    select id from m`;
+  const message = out((await chatRows({ id: saved.id }, 1))[0]);
   const body = text.length > 160 ? text.slice(0, 159).join('') + '…' : text.join('') || (v.voice ? `Sent a voice note (${Math.floor(v.voice.secs / 60)}:${String(v.voice.secs % 60).padStart(2, '0')})` : message.tasks.length ? Array.from(`Linked TB-${message.tasks[0].id}: ${message.tasks[0].t}`).slice(0, 160).join('') : v.img.length > 1 ? `Sent ${v.img.length} images` : 'Sent an image');
-  const others = await sql`select id from public.team_members where active and id <> ${me.id}`;
-  for (const m of others) pushLater(m.id, { title: message.reply?.by === m.id ? `${from} replied to you` : v.kind === 'update' ? `${from} posted a work update` : `${from} in Team chat`, body, url: '/#chat', tag: 'chat' });
+  // A tag has its own notification, so the next chat message doesn't replace it on screen.
+  for (const m of others) pushLater(m.id, tagged.includes(m.id) ? { title: `${from} tagged you in Team chat`, body, url: `/#chat/${message.id}`, tag: 'chat-tag' } : { title: message.reply?.by === m.id ? `${from} replied to you` : v.kind === 'update' ? `${from} posted a work update` : `${from} in Team chat`, body, url: '/#chat', tag: 'chat' });
   return message;
 }
 
@@ -113,6 +145,7 @@ export async function sendChat(me: Member, raw: unknown) {
 export async function deleteChat(me: Member, raw: string) {
   const [r] = await sql`delete from public.chat_messages where id = ${messageId(raw)} and member_id = ${me.id} returning images, voice`;
   if (!r) throw new HttpError(404, 'You can only delete your own messages.');
+  await sql`delete from public.notifications where link = ${'#chat/' + messageId(raw)}`;
   const files = [...(r.images ?? []), ...(r.voice ? [r.voice] : [])];
   if (files.length) await sql`delete from public.files where id = any(${files}::uuid[])`;
 }

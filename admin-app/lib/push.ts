@@ -68,7 +68,7 @@ export async function unsubscribe(me: Member, raw: unknown) {
 
 /** Sends to the devices of one active team member that want this kind of alert, going by its tag. Returns how many accepted it. Devices that are gone are forgotten. */
 export async function sendPush(memberId: string, alert: Alert) {
-  const chat = alert.tag === 'chat', task = alert.tag.startsWith('task-');
+  const chat = alert.tag.startsWith('chat'), task = alert.tag.startsWith('task-');
   const devices = await sql`select s.endpoint, s.p256dh, s.auth from public.push_subscriptions s
     join public.team_members m on m.id = s.member_id where s.member_id = ${memberId} and m.active
       and (s.chat or not ${chat}::boolean) and (s.tasks or not ${task}::boolean)`;
