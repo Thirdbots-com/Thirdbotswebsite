@@ -13,7 +13,7 @@ body{background:transparent}
 .hero .lede,.hero .kick{color:#c4cad2}
 
 /* menu and buttons */
-.nav.sc{background:rgba(8,9,11,.82)}
+.nav.sc{background:rgba(8,9,11,.975);-webkit-backdrop-filter:none;backdrop-filter:none}
 .menu{background:#0b0d10}
 .b-ink:hover,.b-light:hover{background:#c4cad2}
 .dark .b-light,#wl .b-light{background:#f3f4f6;color:#08090b}
@@ -24,14 +24,17 @@ body{background:transparent}
 .sv{background:rgba(15,18,22,.95)}
 .svs .sv:hover{box-shadow:inset 0 0 0 1px var(--line2),0 34px 80px -34px rgba(0,0,0,.9)}
 .sv li{color:#c4cad2}.sv li:before{background:#8b9daf}
-.p1,.p2,.p3{background:radial-gradient(60% 80% at 22% 8%,#39414b 0,transparent 62%),radial-gradient(60% 70% at 92% 100%,#2a3038 0,transparent 66%),#14181d;background-size:170% 170%}
+.p1,.p2,.p3{background:radial-gradient(60% 80% at 22% 8%,#39414b 0,transparent 62%),radial-gradient(60% 70% at 92% 100%,#2a3038 0,transparent 66%),#14181d;background-size:170% 170%;animation:none}
 .art .card{background:#0b0d10;box-shadow:0 4cqw 10cqw -4cqw #000,0 0 0 1px rgba(196,202,210,.16)}
 .art.gen span{color:#c4cad2}
 .ag .m.a{background:#1a1f25;color:#e6e9ed}
 .ag .qr span{box-shadow:inset 0 0 0 1px rgba(196,202,210,.3)}
 .ag .r b{background:#8b9daf}
 .ag .dots i,.ag .ty i{background:#8b9daf}
-@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(139,157,175,.55)}70%,100%{box-shadow:0 0 0 1.6cqw rgba(139,157,175,0)}}
+.ag .r b,.ws .pr b{position:relative;animation:none}
+.ag .r b:after,.ws .pr b:after{content:"";position:absolute;inset:0;border-radius:50%;background:rgba(139,157,175,.55);}
+.on .ag .r b:after,.on .ws .pr b:after{animation:ping 2.2s ease-out infinite}
+@keyframes ping{70%,100%{transform:scale(3.4);opacity:0}}
 
 /* thin silver lines over each point */
 .ab .story{border-top-color:transparent;background:linear-gradient(90deg,#c4cad2,rgba(196,202,210,.16) 70%) 0 0/100% 1px no-repeat}
@@ -43,7 +46,7 @@ form{background:rgba(15,18,22,.92)}
 input::placeholder,textarea::placeholder{color:#858d97}
 input:focus,textarea:focus{border-color:#8b9daf}
 #wl form{background:#111419;box-shadow:0 40px 90px -30px #000}
-#wl::backdrop{background:rgba(5,6,8,.72)}
+#wl::backdrop{background:rgba(5,6,8,.84);-webkit-backdrop-filter:none;backdrop-filter:none}
 #wl .ok .tick{background:#5d7187}
 .dark :focus-visible,footer :focus-visible,#wl :focus-visible{outline-color:#c4cad2}
 .word{color:transparent;background:linear-gradient(180deg,#252b32,#0d1013 86%);-webkit-background-clip:text;background-clip:text}
@@ -61,32 +64,28 @@ input:focus,textarea:focus{border-color:#8b9daf}
 @media(max-width:400px){.ft{gap:32px 16px}.ft a{font-size:13px;overflow-wrap:anywhere}}
 
 /* ---------- cards: glass, a light running round the edge, a glow that follows the mouse ---------- */
-@property --turn{syntax:'<angle>';inherits:false;initial-value:0deg}
 .pr>div,.mate{border:0;border-radius:20px;padding:clamp(22px,2.2vw,32px);background:linear-gradient(160deg,rgba(30,36,43,.94),rgba(13,16,20,.95) 62%);box-shadow:inset 0 0 0 1px var(--line)}
 .jobs{row-gap:20px}
 .sv,.pr>div,.mate,#form{position:relative}
-.sv:before,.pr>div:before,.mate:before,#form:before{content:"";position:absolute;inset:0;z-index:2;border-radius:inherit;padding:1.2px;pointer-events:none;background:conic-gradient(from var(--turn),transparent 0 62%,rgba(139,157,175,.5) 76%,#fff 86%,rgba(139,157,175,.4) 91%,transparent 97%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);opacity:.75}
+.edge{position:absolute;inset:0;z-index:2;overflow:hidden;border-radius:inherit;padding:1.2px;pointer-events:none;container-type:size;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);opacity:.75}
+.edge>i{position:absolute;left:50%;top:50%;width:calc(72cqw + 72cqh);aspect-ratio:1;transform:translate(-50%,-50%);background:conic-gradient(transparent 0 62%,rgba(139,157,175,.5) 76%,#fff 86%,rgba(139,157,175,.4) 91%,transparent 97%)}
 .sv:after,.pr>div:after,.mate:after,#form:after{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .45s;background:radial-gradient(340px circle at var(--mx,50%) var(--my,0%),rgba(196,210,228,.15),transparent 70%)}
 .hot:after{opacity:1!important}
-.on:before{animation:turn 9s linear infinite}
-.pr>div:nth-child(3n+2):before,.mate:nth-child(2):before{animation-delay:-3s}.pr>div:nth-child(3n):before,.mate:nth-child(3):before{animation-delay:-6s}
-@keyframes turn{to{--turn:360deg}}
+.on>.edge>i{animation:turn 9s linear infinite}
+.pr>div:nth-child(3n+2)>.edge>i,.mate:nth-child(2)>.edge>i{animation-delay:-3s}.pr>div:nth-child(3n)>.edge>i,.mate:nth-child(3)>.edge>i{animation-delay:-6s}
+@keyframes turn{from{transform:translate(-50%,-50%) rotate(0)}to{transform:translate(-50%,-50%) rotate(360deg)}}
 .svs>.sv.in,.pr>div.in,.mate.in{transform:perspective(1100px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateY(var(--up,0px))}
 .svs>.sv.in.hot,.pr>div.in.hot,.mate.in.hot{--up:-6px;transition:transform .3s ease-out,box-shadow .5s;box-shadow:inset 0 0 0 1px var(--line2),0 34px 70px -30px #000,0 0 60px -22px rgba(139,157,175,.45)}
 
 /* small network drawn in each card */
-.ic{display:block;width:84px;height:56px;margin:0 0 26px;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.ic{position:relative;display:block;width:84px;height:56px;margin:0 0 26px}
+.ic svg{display:block;width:100%;height:100%;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .ic .ln path{stroke:rgba(196,202,210,.5);stroke-width:.9;stroke-dasharray:1;stroke-dashoffset:0}
 .ic .pt circle{fill:#eef1f5;transform-box:fill-box;transform-origin:center}
-.ic .go{stroke:#fff;stroke-width:1.5;stroke-dasharray:.09 1.2;stroke-dashoffset:.1;filter:drop-shadow(0 0 3px #9fb6d0);opacity:0}
+.ic .go{position:absolute;left:-9px;top:-9px;width:18px;height:18px;opacity:0;background:radial-gradient(circle,#fff 0 1.8px,rgba(178,203,232,.6) 2.6px,rgba(159,182,208,.22) 5px,transparent 9px)}
 .rv .ic .ln path{stroke-dashoffset:1;transition:stroke-dashoffset .8s cubic-bezier(.5,0,.2,1) calc(.25s + var(--i)*.09s)}
 .rv .ic .pt circle{transform:scale(0);transition:transform .5s cubic-bezier(.3,1.6,.5,1) calc(.15s + var(--i)*.09s)}
 .rv.in .ic .ln path{stroke-dashoffset:0}.rv.in .ic .pt circle{transform:none}
-.on .ic .go{opacity:1;animation:go 4.6s linear 1.6s infinite both}
-.hot .ic .go{animation-duration:4.6s;stroke-width:2.1}
-@keyframes go{from{stroke-dashoffset:.1}to{stroke-dashoffset:-1.1}}
-.on .ic .pt circle{animation:blink 4.6s ease-in-out calc(1.6s + var(--i)*.5s) infinite}
-@keyframes blink{0%,30%,100%{fill:#c4cad2}12%{fill:#fff;filter:drop-shadow(0 0 4px #b9cde6)}}
 
 /* the service card: the chat floats, with a drifting mesh behind it */
 .sv .art:before{content:"";position:absolute;inset:-12%;z-index:-1;opacity:.55;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='300'%3E%3Cg stroke='%23c4cad2' stroke-opacity='.42' stroke-width='.8' fill='none'%3E%3Cpath d='M0 60L70 30 150 80 230 20 300 90 360 60M0 200L60 150 150 80 200 170 300 90 340 190 360 200M60 150L70 30M60 150L110 250 200 170 270 260 340 190M110 250L0 200M110 250L60 300M110 250L170 300M270 260L300 300M60 0L70 30M170 0L230 20M170 300L200 170M300 0L230 20M200 170L230 20'/%3E%3C/g%3E%3Cg fill='%23f3f4f6'%3E%3Ccircle cx='70' cy='30' r='2.6'/%3E%3Ccircle cx='150' cy='80' r='3.2'/%3E%3Ccircle cx='230' cy='20' r='2.4'/%3E%3Ccircle cx='300' cy='90' r='3'/%3E%3Ccircle cx='60' cy='150' r='2.6'/%3E%3Ccircle cx='200' cy='170' r='3'/%3E%3Ccircle cx='110' cy='250' r='2.8'/%3E%3Ccircle cx='340' cy='190' r='2.4'/%3E%3Ccircle cx='270' cy='260' r='2.8'/%3E%3C/g%3E%3C/svg%3E")}
@@ -106,4 +105,4 @@ details:hover,details[open]{background-size:100% 1px}
 
 @media(min-width:901px){.ab{grid-template-columns:1fr;gap:34px}.ab .story{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px clamp(28px,3vw,44px)}.ab .story p+p{margin-top:0}.mate p{max-width:none}}
 @media(max-width:900px){.team{gap:14px}.mate{padding:24px 20px}}
-@media(prefers-reduced-motion:reduce){.sv:before,.pr>div:before,.mate:before,#form:before{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.edge{opacity:.35}}

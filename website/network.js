@@ -73,8 +73,13 @@ void main(){ vec2 s = gl_FragCoord.xy/uRes*2.-1.; vec2 q = vec2(s.x*min(uRes.x/u
   float mist = smoothstep(.36,.5,b)*smoothstep(.66,.5,b)*.55 + smoothstep(.4,.8,b)*.45;
   c += vec3(.060,.068,.080)*mist*mix(.35,1.,smoothstep(.35,1.1,length(s*vec2(1.,.8)-vec2(0.,.12))));
   c *= 1.-.4*smoothstep(.8,1.6,length(s));
-  c += (h(gl_FragCoord.xy+fract(uT)*61.)-.5)*.009; o = vec4(c,1.); }`;
+  o = vec4(sqrt(c),1.); }`;
+// the mist is drawn small a few times a second (square root keeps the dark steps fine), then stretched here with a little grain
+const SHOW_F = COMMON + `
+uniform sampler2D uB; out vec4 o; float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+void main(){ vec3 c = texture(uB, gl_FragCoord.xy/uRes).rgb; o = vec4(c*c + (h(gl_FragCoord.xy+fract(uT)*61.)-.5)*.009, 1.); }`;
 
+let calm = false; // true while the page is being read: the background is faded, so it can move at half the rate
 let s = 20261223; const R = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 // across and up are fractions of the screen, so the mesh fills any shape of window
 function points(count, dust) {
@@ -95,45 +100,57 @@ window.ThirdbotsNetwork = (canvas, opt = {}) => {
   const still = opt.time !== undefined || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const prog = (v, f) => { const p = gl.createProgram(); for (const [k, src] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const s = gl.createShader(k); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); const u = n => gl.getUniformLocation(p, n); return { p, r: u('uRes'), t: u('uT'), m: u('uM'), x: u('uPx') }; };
   const MAXN = 420, MAXL = 3200, nd = new Float32Array(MAXN * 6), ld = new Float32Array(MAXL * 8);
-  let back, line, node, va, vb, vn, bl, bn, P = [], group = '', W = 0, H = 0, ratio = 1, lines = 0;
+  let back, show, line, node, va, vb, vn, bl, bn, tex, fbo, bw = 0, bh = 0, bt = -9, P = [], group = '', W = 0, H = 0, ratio = 1, lines = 0;
   const setup = () => {
-    back = prog(BACK_V, BACK_F); line = prog(LINE_V, LINE_F); node = prog(NODE_V, NODE_F);
+    back = prog(BACK_V, BACK_F); show = prog(BACK_V, SHOW_F); line = prog(LINE_V, LINE_F); node = prog(NODE_V, NODE_F);
     const vao = (bytes, sizes) => { const v = gl.createVertexArray(), b = gl.createBuffer(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.DYNAMIC_DRAW); const st = sizes.reduce((a, b) => a + b) * 4; let o = 0; sizes.forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, st, o); gl.vertexAttribDivisor(i, 1); o += n * 4; }); return [v, b]; };
     vb = gl.createVertexArray(); [va, bl] = vao(ld.byteLength, [3, 3, 2]); [vn, bn] = vao(nd.byteLength, [3, 3]);
+    tex = gl.createTexture(); fbo = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   };
   setup();
-  let mx = 0, my = 0, on = 0, cx = 0, cy = 0, co = 0, clock = opt.time ?? 24, last = 0, raf = 0, seen = true, q = 1, slow = 0;
+  let mx = 0, my = 0, on = 0, cx = 0, cy = 0, co = 0, clock = opt.time ?? 24, last = 0, raf = 0, seen = true, q = 1, heavy = false, prev = 0, sum = 0, cnt = 0;
   const size = () => {
-    ratio = Math.min(devicePixelRatio || 1, 2) * q; const w = Math.max(1, Math.round(canvas.clientWidth * ratio)), h = Math.max(1, Math.round(canvas.clientHeight * ratio));
-    if (w !== W || h !== H) { W = canvas.width = w; H = canvas.height = h; gl.viewport(0, 0, W, H); }
+    const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1; ratio = Math.min(devicePixelRatio || 1, 2, Math.sqrt(3e6 / (cw * ch))) * q; // never more than 3 million pixels
+    const w = Math.max(1, Math.round(cw * ratio)), h = Math.max(1, Math.round(ch * ratio));
+    if (w !== W || h !== H) { W = canvas.width = w; H = canvas.height = h; bw = Math.max(1, Math.round(W / 4)); bh = Math.max(1, Math.round(H / 4)); bt = -9;
+      gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, bw, bh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
     const g = W / H < .8 ? 'phone' : W / H < 1.3 ? 'tablet' : 'wide'; if (g !== group) { group = g; s = 20261223; P = g === 'phone' ? points(105, 50) : g === 'tablet' ? points(165, 80) : points(250, 130); }
   };
   // move every point, turn the whole mesh gently, then join the ones that are close to each other
   const move = t => {
     const asp = W / H, a = Math.sin(t * .05) * .1 + cx * .06, b = Math.sin(t * .04 + 1) * .05 - cy * .04, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
-    P.forEach((p, i) => {
+    for (let i = 0; i < P.length; i++) { const p = P[i], n = i * 6;
       const hh = p.z / 1.6, x = p.x * hh * asp + .42 * Math.sin(t * .11 + p.p) + .12 * Math.sin(t * .27 + p.q), y = p.y * hh + .42 * Math.cos(t * .093 + p.q) + .12 * Math.cos(t * .23 + p.p), z = p.z - 9 + .3 * Math.sin(t * .1 + p.p + p.q);
       const X = x * ca + z * sa, Z = z * ca - x * sa; p.X = X; p.Y = y * cb - Z * sb; p.Z = Math.max(2.5, y * sb + Z * cb + 9);
-      nd.set([p.X, p.Y, p.Z, p.r, p.a, p.k], i * 6); });
+      nd[n] = p.X; nd[n + 1] = p.Y; nd[n + 2] = p.Z; nd[n + 3] = p.r; nd[n + 4] = p.a; nd[n + 5] = p.k; }
     lines = 0;
     for (let i = 0; i < P.length; i++) { const p = P[i]; if (!p.m) continue;
       for (let j = i + 1; j < P.length && lines < MAXL; j++) { const o = P[j]; if (!o.m) break; const D = 2.35 * (p.Z + o.Z) / 16, dx = p.X - o.X, dy = p.Y - o.Y, dz = p.Z - o.Z, d2 = dx * dx + dy * dy + dz * dz * .8; if (d2 >= D * D) continue;
-        const f = 1 - Math.sqrt(d2) / D, u = (i * 73 + j * 151) % 97 / 97; ld.set([p.X, p.Y, p.Z, o.X, o.Y, o.Z, Math.min(1, f * 1.7), u > .9 ? u : 0], lines++ * 8); } }
+        const f = 1 - Math.sqrt(d2) / D, u = (i * 73 + j * 151) % 97 / 97; n = lines++ * 8;
+        ld[n] = p.X; ld[n + 1] = p.Y; ld[n + 2] = p.Z; ld[n + 3] = o.X; ld[n + 4] = o.Y; ld[n + 5] = o.Z; ld[n + 6] = Math.min(1, f * 1.7); ld[n + 7] = u > .9 ? u : 0; } }
   };
-  const draw = () => {
-    size(); const t = clock; cx += (mx - cx) * .05; cy += (my - cy) * .05; co += (on - co) * .04; move(t);
-    const use = p => { gl.useProgram(p.p); gl.uniform2f(p.r, W, H); gl.uniform1f(p.t, t); gl.uniform4f(p.m, cx, -cy, co, 0); gl.uniform1f(p.x, ratio); };
-    use(back); gl.bindVertexArray(vb); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const draw = (k = 1) => { // k: how many 60ths of a second have passed, so the mouse feels the same at any rate
+    size(); const t = clock, e = 1 - Math.pow(.95, k); cx += (mx - cx) * e; cy += (my - cy) * e; co += (on - co) * (1 - Math.pow(.96, k)); move(t);
+    const use = (p, w = W, h = H) => { gl.useProgram(p.p); gl.uniform2f(p.r, w, h); gl.uniform1f(p.t, t); gl.uniform4f(p.m, cx, -cy, co, 0); gl.uniform1f(p.x, ratio); };
+    gl.bindVertexArray(vb);
+    if (still || Math.abs(t - bt) > .08) { bt = t; gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, bw, bh); use(back, bw, bh); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+    gl.viewport(0, 0, W, H); use(show); gl.bindTexture(gl.TEXTURE_2D, tex); gl.drawArrays(gl.TRIANGLES, 0, 3);
     use(line); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, bl); gl.bufferSubData(gl.ARRAY_BUFFER, 0, ld, 0, lines * 8); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lines);
     use(node); gl.bindVertexArray(vn); gl.bindBuffer(gl.ARRAY_BUFFER, bn); gl.bufferSubData(gl.ARRAY_BUFFER, 0, nd, 0, P.length * 6); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, P.length);
   };
-  const frame = now => { raf = 0; const dt = last ? now - last : 16; last = now; clock += Math.min(dt, 60) / 1000; draw();
-    // if a device can't keep up, draw a little smaller instead of stuttering
-    slow = dt > 30 && dt < 200 ? slow + 1 : Math.max(0, slow - 1); if (slow > 45 && q > .55) { q *= .8; slow = 0; }
+  const frame = now => { raf = 0;
+    // if a device can't keep up, move at half the rate, then draw a little smaller, instead of stuttering
+    const gap = prev ? now - prev : 0; prev = now; if (gap > 0 && gap < 200) { sum += gap; if (++cnt === 60) { if (sum / cnt > 21) { if (!heavy) heavy = true; else if (q > .75) q *= .85; } sum = cnt = 0; } }
+    // the mesh drifts slowly, so 60 steps a second is plenty even on faster screens
+    const dt = last ? now - last : 1000; if (dt >= (calm || heavy ? 30 : 15)) { last = now; clock += Math.min(dt, 60) / 1000; draw(Math.min(dt, 60) / 16.7); }
     go(); };
-  const go = () => { if (!still && seen && !document.hidden && !raf) raf = requestAnimationFrame(frame); };
-  const halt = () => { cancelAnimationFrame(raf); raf = 0; last = 0; };
+  const root = document.documentElement, intro = () => root.classList.contains('tb-intro'); // the opening animation covers the page, so nothing needs to move behind it
+  const go = () => { if (!still && seen && !intro() && !document.hidden && !raf) raf = requestAnimationFrame(frame); };
+  const halt = () => { cancelAnimationFrame(raf); raf = 0; last = prev = sum = cnt = 0; };
+  if (intro()) { const w = new MutationObserver(() => { if (!intro()) { w.disconnect(); go(); } }); w.observe(root, { attributes: true, attributeFilter: ['class'] }); }
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; seen ? go() : halt(); }).observe(canvas);
   document.addEventListener('visibilitychange', () => document.hidden ? halt() : go());
   new ResizeObserver(() => draw()).observe(canvas);
@@ -150,8 +167,8 @@ if (c && !window.NET_MANUAL) {
   const hero = document.querySelector('.hero'), end = document.querySelector('#contact, .end');
   const fade = () => { const h = innerHeight; let o = hero ? 1 - .72 * Math.min(1, Math.max(0, (scrollY - h * .15) / (h * .7))) : .3;
     if (end) { const t = end.getBoundingClientRect(); if (t.top < h && t.bottom > 0) o = Math.max(o, .28 + .14 * Math.min(1, (h - t.top) / (h * .8))); }
-    c.style.opacity = o.toFixed(3); };
-  addEventListener('scroll', fade, { passive: true }); addEventListener('resize', fade); fade();
+    calm = o < .75; o = o.toFixed(2); if (o !== was) c.style.opacity = was = o; };
+  let was = '', due = 0; addEventListener('scroll', () => { if (!due) due = requestAnimationFrame(() => { due = 0; fade(); }); }, { passive: true }); addEventListener('resize', fade); fade();
   try { window.tbNet = ThirdbotsNetwork(c); } catch (e) { c.remove(); console.warn('Thirdbots: background not available', e); }
 }
 })();

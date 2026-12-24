@@ -17,16 +17,28 @@ const PICK = [[/quote/i, 'one'], [/progress|report/i, 'rise'], [/keep watch/i, '
 const picture = key => {
   const [p, l] = ICONS[key], E = l.split(' ').map(e => e.split('-').map(Number));
   const d = E.map(([a, b], i) => '<path pathLength="1" style="--i:' + i + '" d="M' + p[a] + 'L' + p[b] + '"/>').join('');
-  const run = E.map(([a, b], i) => (i && E[i - 1][1] === a ? 'L' : 'M' + p[a] + 'L') + p[b]).join('');
-  return '<svg class="ic" viewBox="0 0 72 48" aria-hidden="true"><g class="ln">' + d + '</g><path class="go" pathLength="1" d="' + run + '"/><g class="pt">' + p.map((q, i) => '<circle style="--i:' + i + '" cx="' + q[0] + '" cy="' + q[1] + '" r="' + (i % 3 ? 1.9 : 2.7) + '"/>').join('') + '</g></svg>';
+  return '<span class="ic" data-ic="' + key + '" aria-hidden="true"><svg viewBox="0 0 72 48"><g class="ln">' + d + '</g><g class="pt">' + p.map((q, i) => '<circle style="--i:' + i + '" cx="' + q[0] + '" cy="' + q[1] + '" r="' + (i % 3 ? 1.9 : 2.7) + '"/>').join('') + '</g></svg><i class="go"></i></span>';
 };
+// a small light that travels along the picture's lines. It only moves and fades, which costs the browser almost nothing.
+const travel = (box, key) => {
+  const [p, l] = ICONS[key], E = l.split(' ').map(e => e.split('-').map(Number)), at = [];
+  let len = 0; E.forEach(([a, b], i) => { if (!i || E[i - 1][1] !== a) at.push([len, a, 0], [len, a, 1]); len += Math.hypot(p[a][0] - p[b][0], p[a][1] - p[b][1]); at.push([len, b, 1]); if (!E[i + 1] || E[i + 1][0] !== b) at.push([len, b, 0]); });
+  const go = box.querySelector('.go'), k = 84 / 72; if (!go.animate) return null;
+  const a = go.animate(at.map(([d, n, o]) => ({ offset: Math.min(1, d / len), opacity: o, transform: 'translate(' + (p[n][0] * k).toFixed(1) + 'px,' + (p[n][1] * k).toFixed(1) + 'px)' })), { duration: 4600, delay: 1600, iterations: Infinity, fill: 'both' });
+  a.pause(); return a;
+};
+const runs = new Map();
+// the light that runs round a card's edge
+const edge = c => { if (!c.querySelector(':scope>.edge')) c.insertAdjacentHTML('beforeend', '<i class="edge" aria-hidden="true"><i></i></i>'); };
+document.querySelectorAll(CARDS).forEach(edge);
 document.querySelectorAll('main .pr>div').forEach(c => { const h = c.querySelector('h3'); if (!h || c.querySelector('.ic')) return; const m = PICK.find(([r]) => r.test(h.textContent)); c.insertAdjacentHTML('afterbegin', picture(m ? m[1] : 'follow')); });
 if (RM) return;
+document.querySelectorAll('.ic[data-ic]').forEach(b => { const a = travel(b, b.dataset.ic); if (a) runs.set(b.parentElement, a); });
 
 // cards only move while they are on screen
 if ('IntersectionObserver' in window) {
-  const io = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('on', e.isIntersecting)), { threshold: .15 });
-  const watch = () => document.querySelectorAll(CARDS).forEach(c => io.observe(c)); watch();
+  const io = new IntersectionObserver(es => es.forEach(e => { e.target.classList.toggle('on', e.isIntersecting); const a = runs.get(e.target); if (a) e.isIntersecting ? a.play() : a.pause(); }), { threshold: .15 });
+  const watch = () => document.querySelectorAll(CARDS).forEach(c => { edge(c); io.observe(c); }); watch();
   const sv = document.querySelector('.svs'); if (sv) new MutationObserver(watch).observe(sv, { childList: true });
 }
 if (!matchMedia('(hover:hover) and (pointer:fine)').matches) return;
