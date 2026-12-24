@@ -94,6 +94,15 @@ input:focus,textarea:focus{border-color:#8b9daf}
 .on .art .card{animation:float 7s ease-in-out infinite alternate}
 @keyframes float{from{translate:0 0}to{translate:0 -1.8cqw}}
 
+/* products: the product's own logo, and a slim card for what comes next */
+.pn{display:flex;align-items:center;gap:14px}
+.pn svg{flex:none;width:46px;height:46px}
+.pn p{margin:2px 0 0;font-size:14px;color:var(--mu)}
+.svs>.sv.next{flex-direction:row;align-items:center;gap:24px;padding-right:clamp(24px,3vw,36px);background:rgba(15,18,22,.8)}
+.svs>.sv.next .body{gap:8px}.svs>.sv.next .lede{max-width:none}
+.svs>.sv.next .btn{flex:none;margin:0;align-self:center}
+@media(max-width:900px){.svs>.sv.next{flex-direction:column;align-items:flex-start;gap:0;padding:0 0 clamp(24px,3vw,36px)}.svs>.sv.next .body{padding-bottom:20px}.svs>.sv.next .btn{align-self:flex-start;margin-left:clamp(24px,3vw,36px)}}
+
 /* team: a light circles each initial */
 .mate .av{position:relative}
 .mate .av:after{content:"";position:absolute;inset:-7px;border-radius:50%;border:1px solid rgba(196,202,210,.16);background:radial-gradient(circle at 50% 0,#fff 0 2.4px,rgba(159,182,208,.45) 3px,transparent 7px) no-repeat;background-origin:border-box}
