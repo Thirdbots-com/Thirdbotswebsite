@@ -23,7 +23,7 @@ const picture = key => {
 const travel = (box, key) => {
   const [p, l] = ICONS[key], E = l.split(' ').map(e => e.split('-').map(Number)), at = [];
   let len = 0; E.forEach(([a, b], i) => { if (!i || E[i - 1][1] !== a) at.push([len, a, 0], [len, a, 1]); len += Math.hypot(p[a][0] - p[b][0], p[a][1] - p[b][1]); at.push([len, b, 1]); if (!E[i + 1] || E[i + 1][0] !== b) at.push([len, b, 0]); });
-  const go = box.querySelector('.go'), k = 84 / 72; if (!go.animate) return null;
+  const go = box.querySelector('.go'), k = 108 / 72; if (!go.animate) return null;
   const a = go.animate(at.map(([d, n, o]) => ({ offset: Math.min(1, d / len), opacity: o, transform: 'translate(' + (p[n][0] * k).toFixed(1) + 'px,' + (p[n][1] * k).toFixed(1) + 'px)' })), { duration: 4600, delay: 1600, iterations: Infinity, fill: 'both' });
   a.pause(); return a;
 };

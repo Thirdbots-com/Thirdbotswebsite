@@ -11,7 +11,7 @@ float haze(float d){ return exp(-max(d-8.,0.)*.075); }
 // quiet area behind the centred words at the top of the page
 float quiet(vec2 px){ vec2 s = px/(uRes*.5); bool tall = uRes.x < uRes.y;
   vec2 r = tall ? vec2(1.25,.72) : vec2(.8,.8);
-  return mix(.13, 1., smoothstep(.5,1.2,length((s-vec2(0.,.16))/r)))*mix(.36, 1., smoothstep(-.45,.25,s.y))*mix(.4, 1., 1.-smoothstep(.78,1.,s.y)); }
+  return .5*mix(.08, 1., smoothstep(.5,1.2,length((s-vec2(0.,.16))/r)))*mix(.36, 1., smoothstep(-.45,.25,s.y))*mix(.4, 1., 1.-smoothstep(.78,1.,s.y)); }
 // the mesh wakes up a little around the mouse
 float touch(vec2 px){ vec2 d = (px/(uRes*.5)-uM.xy)*vec2(uRes.x/uRes.y,1.); return uM.z*exp(-dot(d,d)*7.); }
 `;
@@ -117,7 +117,7 @@ window.ThirdbotsNetwork = (canvas, opt = {}) => {
     if (w !== W || h !== H) { W = canvas.width = w; H = canvas.height = h; bw = Math.max(1, Math.round(W / 4)); bh = Math.max(1, Math.round(H / 4)); bt = -9;
       gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, bw, bh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
-    const g = W / H < .8 ? 'phone' : W / H < 1.3 ? 'tablet' : 'wide'; if (g !== group) { group = g; s = 20261223; P = g === 'phone' ? points(105, 50) : g === 'tablet' ? points(165, 80) : points(250, 130); }
+    const g = W / H < .8 ? 'phone' : W / H < 1.3 ? 'tablet' : 'wide'; if (g !== group) { group = g; s = 20261223; P = g === 'phone' ? points(70, 30) : g === 'tablet' ? points(115, 50) : points(175, 80); }
   };
   // move every point, turn the whole mesh gently, then join the ones that are close to each other
   const move = t => {
@@ -165,8 +165,8 @@ window.ThirdbotsNetwork = (canvas, opt = {}) => {
 const c = document.getElementById('net');
 if (c && !window.NET_MANUAL) {
   const hero = document.querySelector('.hero'), end = document.querySelector('#contact, .end');
-  const fade = () => { const h = innerHeight; let o = hero ? 1 - .72 * Math.min(1, Math.max(0, (scrollY - h * .15) / (h * .7))) : .3;
-    if (end) { const t = end.getBoundingClientRect(); if (t.top < h && t.bottom > 0) o = Math.max(o, .28 + .14 * Math.min(1, (h - t.top) / (h * .8))); }
+  const fade = () => { const h = innerHeight; let o = hero ? 1 - .75 * Math.min(1, Math.max(0, (scrollY - h * .05) / (h * .5))) : .3;
+    if (end) { const t = end.getBoundingClientRect(); if (t.top < h && t.bottom > 0) o = Math.max(o, .25 + .15 * Math.min(1, (h - t.top) / (h * .8))); }
     calm = o < .75; o = o.toFixed(2); if (o !== was) c.style.opacity = was = o; };
   let was = '', due = 0; addEventListener('scroll', () => { if (!due) due = requestAnimationFrame(() => { due = 0; fade(); }); }, { passive: true }); addEventListener('resize', fade); fade();
   try { window.tbNet = ThirdbotsNetwork(c); } catch (e) { c.remove(); console.warn('Thirdbots: background not available', e); }

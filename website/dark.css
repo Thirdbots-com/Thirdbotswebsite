@@ -78,7 +78,7 @@ input:focus,textarea:focus{border-color:#8b9daf}
 .svs>.sv.in.hot,.pr>div.in.hot,.mate.in.hot{--up:-6px;transition:transform .3s ease-out,box-shadow .5s;box-shadow:inset 0 0 0 1px var(--line2),0 34px 70px -30px #000,0 0 60px -22px rgba(139,157,175,.45)}
 
 /* small network drawn in each card */
-.ic{position:relative;display:block;width:84px;height:56px;margin:0 0 26px}
+.ic{position:relative;display:block;width:108px;height:72px;margin:0 0 26px}
 .ic svg{display:block;width:100%;height:100%;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .ic .ln path{stroke:rgba(196,202,210,.5);stroke-width:.9;stroke-dasharray:1;stroke-dashoffset:0}
 .ic .pt circle{fill:#eef1f5;transform-box:fill-box;transform-origin:center}
@@ -115,3 +115,32 @@ details:hover,details[open]{background-size:100% 1px}
 @media(min-width:901px){.ab{grid-template-columns:1fr;gap:34px}.ab .story{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px clamp(28px,3vw,44px)}.ab .story p+p{margin-top:0}.mate p{max-width:none}}
 @media(max-width:900px){.team{gap:14px}.mate{padding:24px 20px}}
 @media(prefers-reduced-motion:reduce){.edge{opacity:.35}}
+
+/* ---------- the content leads, the background stays quiet ---------- */
+:root{--mu:#b7bec7}
+.band .head h2{font-size:clamp(44px,6vw,88px)}
+.band .head .lede,.ab .story p{color:#c4cad2}
+
+/* the product is the brightest thing on the page */
+.svs>.sv{background:linear-gradient(135deg,#1d242c,#12171d 60%);box-shadow:inset 0 0 0 1px rgba(196,202,210,.24),0 40px 90px -40px #000,0 0 130px -30px rgba(159,182,208,.34)}
+.svs .sv:hover,.svs>.sv.in.hot{box-shadow:inset 0 0 0 1px rgba(196,202,210,.38),0 50px 100px -40px #000,0 0 150px -24px rgba(159,182,208,.48)}
+.sv .p1{background:radial-gradient(70% 80% at 28% 8%,#66727f 0,transparent 66%),radial-gradient(70% 70% at 92% 100%,#46515d 0,transparent 70%),#262d35}
+.sv .art .card{box-shadow:0 5cqw 12cqw -4cqw #000,0 0 0 1px rgba(196,202,210,.26)}
+.pn{gap:18px}.pn svg{width:62px;height:62px}
+.pn h3{font-size:clamp(38px,3.8vw,56px);line-height:1}
+.pn p{font-size:15px;color:#c4cad2}
+.sv.wide:not(.next) .lede{font-size:clamp(18px,1.5vw,21px);color:#dde1e6}
+.sv li{color:#e6e9ed}
+.svs>.sv.next{background:linear-gradient(135deg,#171d23,#10141a);box-shadow:inset 0 0 0 1px rgba(196,202,210,.16)}
+.svs>.sv.next.in.hot,.svs .sv.next:hover{box-shadow:inset 0 0 0 1px rgba(196,202,210,.32),0 30px 70px -36px #000}
+
+/* the other cards: solid and lighter, so they stand clear of the background */
+.pr>div,.mate{padding:clamp(26px,2.6vw,40px);background:linear-gradient(155deg,#20272f,#13181e 64%);box-shadow:inset 0 0 0 1px rgba(196,202,210,.2),0 30px 70px -42px #000}
+.pr h3,.mate h3{font-size:clamp(30px,2.6vw,38px)}
+.pr p,.mate p{font-size:17px}
+.ic .ln path{stroke:rgba(214,220,228,.8);stroke-width:1.1}
+.mate .av{width:84px;height:84px;font-size:36px}
+.dark #form{background:linear-gradient(155deg,#1b2128,#12161b 64%);box-shadow:inset 0 0 0 1px rgba(196,202,210,.2),0 0 120px -34px rgba(159,182,208,.3)}
+summary{font-size:21px}
+@media(min-width:901px){.svs>.sv.wide:not(.next)>.art{min-height:520px}.svs>.sv.wide:not(.next) .body{justify-content:center;padding:52px;gap:22px}.svs>.sv.wide:not(.next) .bt{margin-top:0}}
+@media(max-width:400px){.pn{gap:12px}.pn svg{width:48px;height:48px}.pn h3{font-size:34px}}
