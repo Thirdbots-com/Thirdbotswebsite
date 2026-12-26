@@ -35,6 +35,8 @@ const taskOut = (r: Record<string, any>) => ({
   img: ((r.images as string[] | null) ?? []).map(String),
   voice: (r.voice as { id: string; secs: number; by: string }[] | null) ?? [],
   via: r.created_via as string,
+  /** When it was finished. The database sets this when a task is marked done and clears it when it is reopened. */
+  done: r.completed_at ? new Date(r.completed_at).toISOString() : null,
 });
 
 /* ---------------- validation ---------------- */
@@ -141,9 +143,9 @@ export async function createTask(me: Member, raw: Partial<TaskInputT> & { voice?
   const voice = z.array(VoiceInput).max(MAX_VOICE, `A task can have up to ${MAX_VOICE} voice notes.`).parse(raw.voice ?? []);
   await checkTaskImages(v.img);
   await checkVoice(me, voice.map((x) => x.id));
-  const [r] = await sql`insert into public.tasks (title, description, status, priority, project_id, assignee_id, created_by, created_via, labels, due_date, images, voice)
+  const [r] = await sql`insert into public.tasks (title, description, status, priority, project_id, assignee_id, created_by, created_via, labels, due_date, images, voice, completed_at)
     values (${v.t}, ${v.desc || null}, ${STATUS_TO_DB[v.s]}, ${v.p}, ${v.pj || null}, ${v.a || null}, ${me.id}, 'app',
-      ${v.l ? [v.l] : []}, ${v.d || null}, ${v.img}, ${JSON.stringify(voice.map((x) => ({ ...x, by: me.id })))}::jsonb)
+      ${v.l ? [v.l] : []}, ${v.d || null}, ${v.img}, ${JSON.stringify(voice.map((x) => ({ ...x, by: me.id })))}::jsonb, ${v.s === 'done' ? new Date().toISOString() : null})
     returning *`;
   if (v.t) await logActivity(me.id, 'created', 'task', r.number, { title: v.t });
   if (v.a && v.a !== me.id) await notifyAssigned(me, v.a, r.number, v.t);

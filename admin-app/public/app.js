@@ -64,7 +64,7 @@ const empty = (title, text) => `<div class="empty"><b>${title}</b>${text}</div>`
 /* ---------- router ---------- */
 const T = { home: 'My day', inbox: 'Inbox', chat: 'Chat', analytics: 'Analytics', leads: 'Leads', settings: 'Settings', tasks: 'Tasks', projects: 'Projects', ideas: 'Ideas', daily: 'Daily docs', docs: 'Docs', money: 'Money', team: 'Team' };
 const GRP = { analytics: 'Website', leads: 'Website', settings: 'Website', projects: 'Team', daily: 'Team', ideas: 'Team', docs: 'Team', money: 'Team', team: 'Team' };
-let ui = { range: 30, view: 'board', mine: false, pj: '', set: 'brand' };
+let ui = { range: 30, view: 'board', mine: false, pj: '', set: 'brand', hq: '', hn: 60 };
 function go() {
   const [r, arg] = (location.hash.slice(1) || 'home').split('/'); const k = T[r] ? r : 'home';
   if (k === 'daily') { if (dl.at !== (arg || '')) { dl.q = ''; dl.run++ } dl.at = arg || '' }
@@ -708,24 +708,39 @@ A.settings = () => {
 };
 
 /* ---------- Tasks ---------- */
-R.tasks = () => `<div class="ph"><div><h1>Tasks</h1><p>Everything the team is working on, from backlog to done.</p></div><div style="display:flex;gap:8px"><div class="seg">${[['board', 'Board'], ['list', 'List']].map(([k, n]) => `<button class="${ui.view === k ? 'on' : ''}" data-v="${k}">${n}</button>`).join('')}</div><button class="btn ink" id="newt">${I('plus')}New task</button></div></div>
+R.tasks = () => `<div class="ph"><div><h1>Tasks</h1><p>${ui.view === 'history' ? 'Finished tasks, newest first. Reopen one to put it back in To do.' : 'Everything the team is working on. Finished tasks move to Task history.'}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><div class="seg">${[['board', 'Board'], ['list', 'List'], ['history', 'Task history']].map(([k, n]) => `<button class="${ui.view === k ? 'on' : ''}" data-v="${k}">${n}</button>`).join('')}</div><button class="btn ink" id="newt">${I('plus')}New task</button></div></div>
 <div id="pushbox" data-at="tasks"></div>
-<div class="filt"><button class="btn sm ${ui.mine ? 'ink' : ''}" id="mine">Assigned to me</button><select id="fpj" style="width:auto;height:28px;font-size:12.5px"><option value="">All projects</option>${Object.entries(PJ).map(([k, [n]]) => `<option value="${k}" ${ui.pj === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><span class="muted small hide-s">Drag cards between columns to change their status.</span></div>
+<div class="filt"><button class="btn sm ${ui.mine ? 'ink' : ''}" id="mine">Assigned to me</button><select id="fpj" style="width:auto;height:28px;font-size:12.5px"><option value="">All projects</option>${Object.entries(PJ).map(([k, [n]]) => `<option value="${k}" ${ui.pj === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>${ui.view === 'history' ? `<input type="search" id="hq" aria-label="Search Task history" placeholder="Search finished tasks" value="${esc(ui.hq)}" style="max-width:240px;height:28px">` : ui.view === 'board' ? '<span class="muted small hide-s">Drag cards between columns to change their status.</span>' : ''}</div>
 <div id="tw"></div>`;
 const vis = () => S.tasks.filter(t => (!ui.mine || t.a === ME.id) && (!ui.pj || t.pj === ui.pj));
 const card = t => `<button class="tc" type="button" draggable="true" data-task="${t.id}"><span class="id">TB-${t.id}</span><b>${esc(t.t)}</b><span class="meta"><span class="pr p${t.p}" title="Priority"><i></i><i></i><i></i></span>${t.l ? `<span class="chip">${esc(t.l)}</span>` : ''}${t.img?.length ? `<span class="imgn" title="${t.img.length} image${t.img.length === 1 ? '' : 's'}">${I('img')}${t.img.length}</span>` : ''}${t.voice?.length ? `<span class="imgn" title="${t.voice.length} voice note${t.voice.length === 1 ? '' : 's'}">${I('mic')}${t.voice.length}</span>` : ''}${t.d ? `<span class="due ${t.d < dd(0) && t.s !== 'done' ? 'late' : ''}">${fmt(t.d)}</span>` : ''}${av(t.a)}</span></button>`;
+/* Finished tasks leave the board and the list, and are kept here by the day they were done. */
+const setSt = (t, s) => { if (s !== t.s) t.done = s === 'done' ? new Date().toISOString() : null; t.s = s };
+const movedTo = t => t.s === 'done' ? `TB-${t.id} is done and in Task history` : `TB-${t.id} moved to ${stName(t.s)}`;
+function drawHistory(w) {
+  const q = ui.hq.trim().toLowerCase(), all = vis().filter(t => t.s === 'done' && (!q || `tb-${t.id} ${t.t} ${PEOPLE[t.a]?.name || ''}`.toLowerCase().includes(q))).sort((a, b) => (b.done || '').localeCompare(a.done || '') || b.id - a.id);
+  const days = new Map(); all.slice(0, ui.hn).forEach(t => { const d = t.done ? iso(new Date(t.done)) : ''; days.set(d, [...(days.get(d) || []), t]) });
+  w.innerHTML = [...days].map(([d, l]) => `<h2 class="dday">${d ? dayName(d) : 'Earlier'}</h2><div class="card lst">${l.map(t => `<div class="li"><span class="st done"></span><button type="button" class="t hb" data-task="${t.id}"><b>${esc(t.t)}</b><small>TB-${t.id}${PJ[t.pj] ? ' · ' + esc(PJ[t.pj][0]) : ''}${t.done ? ' · done at ' + clock(t.done) : ''}</small></button><button type="button" class="btn sm" data-reopen="${t.id}">Reopen</button>${av(t.a)}</div>`).join('')}</div>`).join('')
+    + (all.length > ui.hn ? `<p style="margin-top:14px"><button type="button" class="btn" id="hmore">Show older tasks</button></p>` : '')
+    || `<div class="card">${q || ui.mine || ui.pj ? empty('No finished tasks match.', 'Clear the search or filters to see everything.') : empty('Nothing finished yet.', 'When a task is marked done, it moves here.')}</div>`;
+  const more = $('#hmore'); if (more) more.onclick = () => { ui.hn += 60; drawHistory(w) };
+  $$('[data-reopen]', w).forEach(b => b.onclick = async () => { const t = S.tasks.find(x => x.id == b.dataset.reopen), was = t.done; b.disabled = true; setSt(t, 'todo');
+    try { await api('PATCH', 'tasks/' + t.id, { s: 'todo' }); toast(`TB-${t.id} is back in To do`) } catch (e) { t.s = 'done'; t.done = was; fail(e) } drawTasks(); counts() });
+}
 function drawTasks() {
   const w = $('#tw'); if (!w) return; const v = vis();
   if (!S.tasks.length) { w.innerHTML = `<div class="card">${empty('No tasks yet.', 'Press New task to add the first one.')}</div>`; return }
+  if (ui.view === 'history') return drawHistory(w);
   if (ui.view === 'board') {
-    w.innerHTML = `<div class="board">${ST.map(([k, n]) => { const c = v.filter(t => t.s === k); return `<div class="col" data-col="${k}"><div class="colh"><span class="st ${k}"></span>${n}<span class="ct">${c.length}</span><button class="btn ghost sm add" data-addin="${k}" aria-label="Add task to ${n}">${I('plus')}</button></div>${c.map(card).join('')}</div>` }).join('')}</div>`;
+    w.innerHTML = `<div class="board">${ST.map(([k, n]) => { const c = v.filter(t => t.s === k); if (k === 'done') return `<div class="col fin" data-col="done"><div class="colh"><span class="st done"></span>Done</div><p>Drop a card here when it’s finished. It moves to Task history.</p><button type="button" class="btn sm" id="tohist">Task history <span class="muted">${c.length}</span></button></div>`; return `<div class="col" data-col="${k}"><div class="colh"><span class="st ${k}"></span>${n}<span class="ct">${c.length}</span><button class="btn ghost sm add" data-addin="${k}" aria-label="Add task to ${n}">${I('plus')}</button></div>${c.map(card).join('')}</div>` }).join('')}</div>`;
     $$('.tc').forEach(c => c.ondragstart = e => e.dataTransfer.setData('text', c.dataset.task));
-    $$('.col').forEach(col => { col.ondragover = e => { e.preventDefault(); col.classList.add('drag') }; col.ondragleave = () => col.classList.remove('drag'); col.ondrop = async e => { e.preventDefault(); col.classList.remove('drag'); const t = S.tasks.find(x => x.id == e.dataTransfer.getData('text')); if (!t || t.s === col.dataset.col) return; const before = t.s; t.s = col.dataset.col; drawTasks(); counts();
-      try { await api('PATCH', 'tasks/' + t.id, { s: t.s }); toast(`TB-${t.id} moved to ${stName(t.s)}`) } catch (er) { t.s = before; drawTasks(); fail(er) } } });
+    $$('.col').forEach(col => { col.ondragover = e => { e.preventDefault(); col.classList.add('drag') }; col.ondragleave = () => col.classList.remove('drag'); col.ondrop = async e => { e.preventDefault(); col.classList.remove('drag'); const t = S.tasks.find(x => x.id == e.dataTransfer.getData('text')); if (!t || t.s === col.dataset.col) return; const before = t.s, was = t.done; setSt(t, col.dataset.col); drawTasks(); counts();
+      try { await api('PATCH', 'tasks/' + t.id, { s: t.s }); toast(movedTo(t)) } catch (er) { t.s = before; t.done = was; drawTasks(); fail(er) } } });
+    $('#tohist').onclick = () => { ui.view = 'history'; go() };
     $$('[data-addin]').forEach(b => b.onclick = () => newTask(b.dataset.addin));
-  } else w.innerHTML = ST.map(([k, n]) => { const c = v.filter(t => t.s === k); return c.length ? `<div class="card lst" style="margin-bottom:12px"><div class="hd"><h3 style="display:flex;align-items:center;gap:8px"><span class="st ${k}"></span>${n} <span class="muted">${c.length}</span></h3></div>${c.map(trow).join('')}</div>` : '' }).join('') || `<div class="card">${empty('No tasks match.', 'Clear the filters to see everything.')}</div>`;
+  } else w.innerHTML = ST.filter(([k]) => k !== 'done').map(([k, n]) => { const c = v.filter(t => t.s === k); return c.length ? `<div class="card lst" style="margin-bottom:12px"><div class="hd"><h3 style="display:flex;align-items:center;gap:8px"><span class="st ${k}"></span>${n} <span class="muted">${c.length}</span></h3></div>${c.map(trow).join('')}</div>` : '' }).join('') || `<div class="card">${ui.mine || ui.pj ? empty('No open tasks match.', 'Clear the filters to see everything.') : empty('No open tasks.', 'Everything is done. Finished tasks are in Task history.')}</div>`;
 }
-A.tasks = () => { drawPush(); drawTasks(); $$('[data-v]').forEach(b => b.onclick = () => { ui.view = b.dataset.v; go() }); $('#mine').onclick = () => { ui.mine = !ui.mine; go() }; $('#fpj').onchange = e => { ui.pj = e.target.value; go() }; $('#newt').onclick = () => newTask('todo') };
+A.tasks = () => { drawPush(); drawTasks(); $$('[data-v]').forEach(b => b.onclick = () => { ui.view = b.dataset.v; go() }); $('#mine').onclick = () => { ui.mine = !ui.mine; go() }; $('#fpj').onchange = e => { ui.pj = e.target.value; go() }; $('#newt').onclick = () => newTask('todo'); const hq = $('#hq'); if (hq) hq.oninput = () => { ui.hq = hq.value; drawTasks() } };
 function newTask(s) { openTask(null, { id: null, t: '', s, p: 2, a: ME.id, d: '', l: '', pj: ui.pj || '', desc: '', img: [] }) }
 
 /* Recordings that are being saved to a task, or could not be. Kept by task number, so closing the panel doesn't lose them. */
@@ -827,7 +842,7 @@ function openTask(id, draft) {
   if (!t.id) { $('#pcreate').onclick = create; $('#pcancel').onclick = closeNew; $('#ptt').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); create() } } }
   const del = $('#pdel'); if (del) del.onclick = async () => { if (!confirm(`Delete TB-${t.id}? This can't be undone.`)) return; try { pending.delete('task-' + t.id); await api('DELETE', 'tasks/' + t.id); S.tasks = S.tasks.filter(x => x !== t); toast('Task deleted'); close() } catch (e) { fail(e) } };
   $('#ptt').oninput = e => { t.t = e.target.value; if (t.id && !t.t.trim()) return; save(t.id ? 't' : null) };
-  $$('#peek [data-p]').forEach(i => i.oninput = i.onchange = () => { t[i.dataset.p] = i.dataset.p === 'p' ? +i.value : i.value; save(t.id ? i.dataset.p : null) });
+  $$('#peek [data-p]').forEach(i => i.oninput = i.onchange = () => { if (i.dataset.p === 's') { const was = t.s; setSt(t, i.value); if (t.id && was !== t.s) toast(movedTo(t)) } else t[i.dataset.p] = i.dataset.p === 'p' ? +i.value : i.value; save(t.id ? i.dataset.p : null) });
   $('#peek').classList.add('on'); $('#scrim').classList.add('on'); (t.id ? $('#px') : $('#ptt')).focus();
   if (t.id) loadComments(t);
 }
