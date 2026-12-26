@@ -1115,15 +1115,16 @@ async function openDaily(id, fresh) {
   pk.innerHTML = `<div class="ph2">${note ? 'Daily note' : 'File'}<span class="dby">·</span><span class="small dby">added by ${esc(PEOPLE[i.by]?.name || 'a former member')}</span><span style="margin-left:auto"></span>
    ${note ? '<div class="seg" id="dmode"><button type="button" data-m="read">Read</button><button type="button" data-m="edit">Write</button></div>' : i.file ? `<a class="btn ghost sm" href="/api/files/${esc(i.file.id)}?download=1" title="Download">${I('down')}<span class="hide-s">Download</span></a>` : ''}
    ${canDel(i) ? `<button type="button" class="btn ghost sm" id="ddel" title="Delete">${I('trash')}<span class="hide-s">Delete</span></button>` : ''}<button type="button" class="btn ghost sm" id="px" aria-label="Close">${I('x')}</button></div>
-  <div class="pb2"><label class="sr" for="dn">Name</label><textarea id="dn" class="serif" style="resize:none;font-size:26px;border:0;padding:0;min-height:0;background:transparent;line-height:1.15" rows="1" maxlength="160" placeholder="Name">${esc(i.n)}</textarea>
+  <div class="pb2"><label class="sr" for="dn">Name</label><textarea id="dn" class="serif" style="resize:none;overflow:hidden;font-size:26px;border:0;padding:0;min-height:0;background:transparent;line-height:1.15" rows="1" maxlength="160" placeholder="Name">${esc(i.n)}</textarea>
   <div class="props"><label for="dday">Day</label><input type="date" id="dday" value="${i.d}"><label for="dpar">Folder</label><select id="dpar"><option value="">No folder</option>${opts('', 0)}</select></div>
   ${note ? `<div id="dread" class="md"></div><div id="dedit"><label class="sr" for="dbody">Text</label><textarea id="dbody" class="docbody" style="min-height:260px" maxlength="200000" placeholder="Write your notes here. Work, research, ideas, anything.">${esc(i.body)}</textarea></div>
   <div class="f"><span class="muted small">Files and images</span><div class="timgs" id="dimgs"></div><div id="datt" class="iatt"></div><input type="file" id="dinf" accept="${DTYPES}" multiple hidden></div><p class="muted small">Paste a screenshot or drop files here. Changes save as you type.</p>`
     : !i.file ? '<p class="muted">The file is missing.</p>' : isImg(i.file) ? `<button type="button" class="dbig" id="dbig" aria-label="Open full size"><img src="/api/files/${esc(i.file.id)}" alt="${esc(i.n)}"></button>`
     : isPdfF(i.file) ? `<div class="pdfbox dpdf"><iframe src="/api/files/${esc(i.file.id)}" title="${esc(i.n)}"></iframe></div><p class="small muted">PDF not showing? <a href="/api/files/${esc(i.file.id)}" target="_blank" rel="noopener">Open it in a new tab</a>.</p>`
-    : `<div class="li iat"><span class="dth x">${esc(EXT(i.file))}</span><span class="t"><b>${esc(i.file.name)}</b><small>${kb(i.file.size)}</small></span><a class="btn sm" href="/api/files/${esc(i.file.id)}?download=1">Download</a></div><p class="muted small">This kind of file opens in its own app. Download it to read it.</p>`}</div>`;
+    : `<div class="li iat"><span class="dth x">${esc(EXT(i.file))}</span><span class="t"><b>${esc(i.file.name)}</b><small>${kb(i.file.size)}</small></span><a class="btn sm" href="/api/files/${esc(i.file.id)}?download=1">Download</a></div><p class="muted small">This kind of file opens in its own app. Download it to read it.</p>`}</div>${note ? '<div class="dfoot"><span class="muted small" id="dhint"></span><button type="button" class="btn" id="dedit2">Edit note</button><button type="button" class="btn ink" id="dpost"></button></div>' : ''}`;
+  const grow = () => { const n = $('#dn'); n.style.height = 'auto'; n.style.height = n.scrollHeight + 'px' }; // the title is as tall as its text
   const save = (part, ms = 700) => { Object.assign(dirty, part); later(key, async () => { const send = dirty; dirty = {}; try { await api('PATCH', 'daily/' + i.id, send) } catch (e) { dirty = { ...send, ...dirty }; throw e } }, ms) };
-  const show = () => { if (!note) return; $$('#dmode button').forEach(b => b.classList.toggle('on', b.dataset.m === mode)); $('#dread').hidden = mode !== 'read'; $('#dedit').hidden = mode !== 'edit'; if (mode === 'read') $('#dread').innerHTML = i.body.trim() ? mdRender(i.body) : '<p class="muted">Nothing written yet. Press Write to start.</p>' };
+  const show = () => { if (!note) return; $$('#dmode button').forEach(b => b.classList.toggle('on', b.dataset.m === mode)); $('#dread').hidden = mode !== 'read'; $('#dedit').hidden = $('#dpost').hidden = mode !== 'edit'; $('#dedit2').hidden = mode === 'edit'; $('#dhint').textContent = mode === 'edit' ? 'Saves as you type' : ''; if (mode === 'read') $('#dread').innerHTML = i.body.trim() ? mdRender(i.body) : '<p class="muted">Nothing written yet. Press Write to start.</p>' };
   const drawAtt = () => { if (!note || shut) return; const im = i.att.filter(isImg), rest = i.att.filter(a => !isImg(a)), x = a => `data-dx="${a.id}" aria-label="Remove ${esc(a.name)}"`;
     $('#dimgs').innerHTML = im.map((a, n) => `<div class="timg"><button type="button" class="tv" data-dv="${n}" aria-label="Open ${esc(a.name)}"><img src="/api/files/${esc(a.id)}" alt="" loading="lazy"></button><button type="button" class="tx" ${x(a)}>${I('x')}</button></div>`).join('') + '<div class="timg up"><span>Adding…</span></div>'.repeat(ups);
     $('#datt').innerHTML = rest.map(a => `<div class="li iat"><span class="dth x">${esc(EXT(a))}</span><span class="t"><a href="/api/files/${esc(a.id)}${isPdfF(a) ? '' : '?download=1'}" ${isPdfF(a) ? 'target="_blank" rel="noopener"' : ''}>${esc(a.name)}</a><small>${kb(a.size)}</small></span><button type="button" class="btn ghost sm" ${x(a)}>${I('x')}</button></div>`).join('') + `<button type="button" class="btn sm" id="dadd">${I('upload')}Add file or image</button>`;
@@ -1139,16 +1140,26 @@ async function openDaily(id, fresh) {
     try { if (fresh && !i.body.trim() && !i.att.length && i.n === first) await api('DELETE', 'daily/' + i.id); await freshDaily() } catch (e) { fail(e) }
   };
   $('#px').onclick = close; $('#scrim').onclick = close; dl.close = close;
-  $('#dn').oninput = e => { i.n = e.target.value.replace(/\n/g, ' '); if (i.n.trim()) save({ name: i.n.trim() }) }; $('#dn').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#dbody')?.focus() } };
+  /* Post: saves everything now and closes, but only once the server has it all. */
+  const post = async () => {
+    if (!i.body.trim() && !i.att.length && !ups) { toast('Write something first'); return $('#dbody').focus() }
+    const b = $('#dpost'), was = b.innerHTML; b.disabled = true; b.textContent = jobs.size ? 'Uploading…' : 'Saving…';
+    await Promise.all([...jobs]); if (Object.keys(dirty).length) save({}, 0); await flush(key);
+    if (shut) return; b.disabled = false; b.innerHTML = was;
+    if (Object.keys(dirty).length) return; // not saved: the error is on screen and the note stays open
+    await close(); toast(fresh ? 'Note posted' : 'Changes saved');
+  };
+  $('#dn').oninput = e => { grow(); i.n = e.target.value.replace(/\n/g, ' '); if (i.n.trim()) save({ name: i.n.trim() }) }; $('#dn').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#dbody')?.focus() } };
   $('#dday').onchange = e => { if (e.target.value) save({ day: i.d = e.target.value }, 10) }; $('#dpar').onchange = e => save({ parent: i.p = e.target.value || null }, 10);
   const del = $('#ddel'); if (del) del.onclick = async () => { if (!confirm(`Delete “${i.n}”${i.att.length ? ' and the files in it' : ''}? This can't be undone.`)) return; clearTimeout(pending.get(key)?.t); pending.delete(key); try { await api('DELETE', 'daily/' + i.id); shut = true; pk.onpaste = pk.ondragover = pk.ondrop = null; pk.classList.remove('on', 'wide'); $('#scrim').classList.remove('on'); toast('Deleted'); await freshDaily() } catch (e) { fail(e) } };
   if (note) {
     $$('#dmode button').forEach(b => b.onclick = () => { mode = b.dataset.m; show(); if (mode === 'edit') $('#dbody').focus() });
+    $('#dpost').innerHTML = I('send') + (fresh ? 'Post note' : 'Save changes'); $('#dpost').onclick = post; $('#dedit2').onclick = () => { mode = 'edit'; show(); $('#dbody').focus() };
     $('#dbody').oninput = e => save({ body: i.body = e.target.value }); $('#dinf').onchange = e => { const l = [...e.target.files]; e.target.value = ''; take(l) };
     pk.onpaste = e => { const l = [...(e.clipboardData?.files || [])]; if (l.length) { e.preventDefault(); take(l) } };
     pk.ondragover = e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault() }; pk.ondrop = e => { if (e.dataTransfer?.files?.length) { e.preventDefault(); take([...e.dataTransfer.files]) } };
   } else { const b = $('#dbig'); if (b) b.onclick = () => viewImg([i.file.id], 0) }
-  show(); drawAtt(); pk.classList.add('on'); $('#scrim').classList.add('on'); (fresh ? $('#dbody') : $('#px')).focus();
+  show(); drawAtt(); grow(); document.fonts?.ready.then(() => { if (!shut) grow() }); pk.classList.add('on'); $('#scrim').classList.add('on'); (fresh ? $('#dbody') : $('#px')).focus();
 }
 
 /* ---------- Ideas ---------- */

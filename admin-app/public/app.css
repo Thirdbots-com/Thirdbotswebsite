@@ -485,3 +485,7 @@ body:has(.chatv) .toast{bottom:calc(200px + env(safe-area-inset-bottom))}
 .dpdf{height:66vh}
 @media(max-width:560px){.quick{gap:10px}.quick a{padding:12px;gap:10px}.quick b{font-size:20px}.qi{width:36px;height:36px}.dact{width:100%}.dact .btn{flex:1;justify-content:center;padding:0 8px}.dfs{grid-template-columns:1fr 1fr;gap:8px}.df{padding:10px}.dfo{margin-left:0}}
 @media(max-width:560px){.dby,.ph2 #ddel .hide-s{display:none}.ph2 .seg{flex:none}}
+
+/* the bar under a daily note: Post, Save or Edit */
+.dfoot{flex:none;display:flex;align-items:center;gap:10px;padding:12px 22px;border-top:1px solid var(--line)}
+.dfoot span{margin-right:auto}
