@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- database rows are untyped JSON-like records */
 /**
- * Daily docs: a shared drive of folders, written docs and uploaded files, kept by day.
+ * Daily notes: a shared drive of folders, written docs and uploaded files, kept by day.
  * Everyone on the team can read, add and edit. Deleting is for whoever added it, or an editor or admin.
  */
 import { z } from 'zod';
@@ -15,7 +15,7 @@ const Input = z.object({
   body: z.string().max(200000),
   day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d), 'Choose a real date.'),
   parent: id.nullable(),
-  att: z.array(id).max(MAX_ATT, `A doc can have up to ${MAX_ATT} files.`),
+  att: z.array(id).max(MAX_ATT, `A note can have up to ${MAX_ATT} files.`),
 }).partial();
 
 const out = (r: Record<string, any>) => ({
@@ -151,5 +151,5 @@ export async function deleteDaily(me: Member, raw: string) {
   const files = all.flatMap((x) => [x.file_id, ...((x.attachments as string[]) ?? [])]).filter(Boolean);
   await sql`delete from public.daily_items where id = ${cur.id}`;
   if (files.length) await sql`delete from public.files where id = any(${files}::uuid[])`;
-  if (cur.k !== 'note' || cur.body || cur.att.length) await logActivity(me.id, 'deleted', cur.k === 'note' ? 'daily doc' : cur.k, cur.id, { title: cur.n });
+  if (cur.k !== 'note' || cur.body || cur.att.length) await logActivity(me.id, 'deleted', cur.k === 'note' ? 'daily note' : cur.k, cur.id, { title: cur.n });
 }

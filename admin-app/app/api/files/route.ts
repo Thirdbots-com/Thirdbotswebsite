@@ -3,7 +3,7 @@
  * "doc" makes a doc from a PDF, Markdown or text file; "receipt" stores a receipt for Money;
  * "task-image" stores a screenshot or photo for a task; "idea-image" and "idea-pdf" store an idea's images and PDFs;
  * "chat-image" and "chat-voice" store an image and a voice note for a chat message; "task-voice" stores a voice note for a task;
- * "daily-file" puts a file in a Daily docs folder; "daily-att" stores a file for a daily doc.
+ * "daily-file" puts a file in a Daily notes folder; "daily-att" stores a file for a daily note.
  */
 import { NextResponse, type NextRequest } from 'next/server';
 import { HttpError, requireMember } from '@/lib/member';

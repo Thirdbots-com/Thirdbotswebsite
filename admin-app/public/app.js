@@ -62,7 +62,7 @@ const stName = k => (ST.find(s => s[0] === k) || [, k])[1];
 const empty = (title, text) => `<div class="empty"><b>${title}</b>${text}</div>`;
 
 /* ---------- router ---------- */
-const T = { home: 'My day', inbox: 'Inbox', chat: 'Chat', analytics: 'Analytics', leads: 'Leads', settings: 'Settings', tasks: 'Tasks', projects: 'Projects', ideas: 'Ideas', daily: 'Daily docs', docs: 'Docs', money: 'Money', team: 'Team' };
+const T = { home: 'My day', inbox: 'Inbox', chat: 'Chat', analytics: 'Analytics', leads: 'Leads', settings: 'Settings', tasks: 'Tasks', projects: 'Projects', ideas: 'Ideas', daily: 'Daily notes', docs: 'Docs', money: 'Money', team: 'Team' };
 const GRP = { analytics: 'Website', leads: 'Website', settings: 'Website', projects: 'Team', daily: 'Team', ideas: 'Team', docs: 'Team', money: 'Team', team: 'Team' };
 let ui = { range: 30, view: 'board', mine: false, pj: '', set: 'brand', hq: '', hn: 60 };
 function go() {
@@ -1029,7 +1029,7 @@ function openDoc(d, isNew) {
   $('#peek').classList.add('on'); $('#scrim').classList.add('on'); (isNew ? $('#dtt') : $('#px')).focus(); if (isNew) $('#dtt').select();
 }
 
-/* ---------- Daily docs ---------- */
+/* ---------- Daily notes ---------- */
 /* A shared drive kept by day: folders, written docs and uploaded files. dl.list holds everything except full doc text, which openDaily loads.
    The folder being looked at is in the address (#daily/<id>), so Back works. */
 const dl = { close: null, list: null, at: '', q: '', who: '', hits: null, run: 0 };
@@ -1042,12 +1042,12 @@ const onDaily = () => /^#daily(\/|$)/.test(location.hash);
 const dayName = d => { const f = fmt(d); return ['Today', 'Yesterday', 'Tomorrow'].includes(f) ? f : new Date(d + 'T00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', ...(d.slice(0, 4) !== dd(0).slice(0, 4) && { year: 'numeric' }) }) };
 const canDel = i => i.by === ME.id || canEdit();
 R.daily = () => { const f = ddir(dl.at), path = dpath(dl.at);
-  return `${dl.at ? `<nav class="dcr" aria-label="Folders"><a href="#daily">Daily docs</a>${path.slice(0, -1).map(x => `<span>/</span><a href="#daily/${x.id}">${esc(x.n)}</a>`).join('')}${f ? `<span>/</span><b>${esc(f.n)}</b>` : ''}</nav>` : ''}
-<div class="ph"><div><h1>${dl.at ? esc(f?.n || 'Folder') : 'Daily docs'}</h1><p>${dl.at ? 'Everything the team keeps in this folder.' : 'Write down the day’s work, research or anything else, and keep the files with it.'}</p></div>
-<div class="dact"><button class="btn" type="button" id="dfold">${I('folder')}New folder</button><button class="btn" type="button" id="dup">${I('upload')}Add files</button><button class="btn ink" type="button" id="dnew">${I('plus')}New doc</button></div></div>
+  return `${dl.at ? `<nav class="dcr" aria-label="Folders"><a href="#daily">Daily notes</a>${path.slice(0, -1).map(x => `<span>/</span><a href="#daily/${x.id}">${esc(x.n)}</a>`).join('')}${f ? `<span>/</span><b>${esc(f.n)}</b>` : ''}</nav>` : ''}
+<div class="ph"><div><h1>${dl.at ? esc(f?.n || 'Folder') : 'Daily notes'}</h1><p>${dl.at ? 'Everything the team keeps in this folder.' : 'Note down your work, research, ideas or anything else, day by day.'}</p></div>
+<div class="dact"><button class="btn" type="button" id="dfold">${I('folder')}New folder</button><button class="btn" type="button" id="dup">${I('upload')}Add files</button><button class="btn ink" type="button" id="dnew">${I('plus')}New note</button></div></div>
 <input type="file" id="dfile" accept="${DTYPES}" multiple hidden>
 <div class="dropz" id="dz" hidden><b>Drop files to add them</b><span>PDF, images, Word, Excel, PowerPoint, text or ZIP, up to 4 MB each</span></div>
-<div class="filt" style="flex-wrap:wrap"><input type="search" id="dsq" aria-label="Search daily docs" placeholder="Search all daily docs" value="${esc(dl.q)}" style="max-width:280px;height:32px"><select id="dwho" aria-label="Added by" style="width:auto;height:32px"><option value="">Everyone</option>${S.team.filter(m => m.active).map(m => `<option value="${m.id}" ${dl.who === m.id ? 'selected' : ''}>${esc(PEOPLE[m.id].name)}</option>`).join('')}</select>${f ? `<span class="dfo"><button class="btn ghost sm" type="button" id="dren">Rename folder</button>${canDel(f) ? `<button class="btn ghost sm" type="button" id="dfdel">${I('trash')}Delete folder</button>` : ''}</span>` : ''}</div>
+<div class="filt" style="flex-wrap:wrap"><input type="search" id="dsq" aria-label="Search daily notes" placeholder="Search all daily notes" value="${esc(dl.q)}" style="max-width:280px;height:32px"><select id="dwho" aria-label="Added by" style="width:auto;height:32px"><option value="">Everyone</option>${S.team.filter(m => m.active).map(m => `<option value="${m.id}" ${dl.who === m.id ? 'selected' : ''}>${esc(PEOPLE[m.id].name)}</option>`).join('')}</select>${f ? `<span class="dfo"><button class="btn ghost sm" type="button" id="dren">Rename folder</button>${canDel(f) ? `<button class="btn ghost sm" type="button" id="dfdel">${I('trash')}Delete folder</button>` : ''}</span>` : ''}</div>
 <div id="dlist"><p class="muted">Loading…</p></div>` };
 const dthumb = i => i.k === 'folder' ? `<span class="dth">${I('folder')}</span>` : i.k === 'note' ? `<span class="dth">${I('book')}</span>` : i.file && isImg(i.file) ? `<span class="dth"><img src="/api/files/${esc(i.file.id)}" alt="" loading="lazy"></span>` : `<span class="dth x">${i.file ? esc(EXT(i.file)) : I('file')}</span>`;
 function drow(i, where) {
@@ -1058,12 +1058,12 @@ function drawDaily() {
   const box = $('#dlist'); if (!box || !dl.list) return;
   const q = dl.q.trim(), all = q ? dl.hits : dl.list.filter(x => (x.p || '') === dl.at);
   if (!all) { box.innerHTML = '<p class="muted">Searching…</p>'; return }
-  if (dl.at && !ddir(dl.at) && !q) { box.innerHTML = `<div class="card">${empty('This folder was deleted.', '<a href="#daily">Back to Daily docs</a>')}</div>`; return }
+  if (dl.at && !ddir(dl.at) && !q) { box.innerHTML = `<div class="card">${empty('This folder was deleted.', '<a href="#daily">Back to Daily notes</a>')}</div>`; return }
   const who = x => !dl.who || x.by === dl.who, folders = all.filter(x => x.k === 'folder' && who(x)).sort((a, b) => a.n.localeCompare(b.n, undefined, { numeric: true })), items = all.filter(x => x.k !== 'folder' && who(x));
   const days = Map.groupBy ? Map.groupBy(items, x => x.d) : items.reduce((m, x) => m.set(x.d, [...(m.get(x.d) || []), x]), new Map());
   box.innerHTML = (folders.length ? `<div class="dfs">${folders.map(f => { const n = dl.list.filter(x => x.p === f.id).length; return `<a class="card df" href="#daily/${f.id}">${dthumb(f)}<span class="t"><b>${esc(f.n)}</b><small>${n ? plural(n, 'item', 'items') : 'Empty'}</small></span></a>` }).join('')}</div>` : '')
     + [...days].map(([d, l]) => `<h2 class="dday">${dayName(d)}</h2><div class="card">${l.map(i => drow(i, q)).join('')}</div>`).join('')
-    || `<div class="card">${q || dl.who ? empty('Nothing found.', 'Try another word, or choose Everyone.') : dl.at ? empty('This folder is empty.', 'Write a doc or add files. You can also drop files anywhere on this page.') : empty('No daily docs yet.', 'Press New doc to write about today, or make a folder for research.')}</div>`;
+    || `<div class="card">${q || dl.who ? empty('Nothing found.', 'Try another word, or choose Everyone.') : dl.at ? empty('This folder is empty.', 'Write a note or add files. You can also drop files anywhere on this page.') : empty('No daily notes yet.', 'Press New note to write about today, or make a folder for research.')}</div>`;
   $$('[data-di]', box).forEach(b => b.onclick = () => openDaily(b.dataset.di));
 }
 async function loadDaily() {
@@ -1112,12 +1112,12 @@ async function openDaily(id, fresh) {
   const note = i.k === 'note', pk = $('#peek'), key = 'daily-' + i.id, first = i.n; let mode = note && !i.body.trim() ? 'edit' : 'read', ups = 0, shut = false, dirty = {};
   const opts = (p, deep) => dl.list.filter(x => x.k === 'folder' && (x.p || '') === p).sort((a, b) => a.n.localeCompare(b.n)).map(f => `<option value="${f.id}" ${f.id === i.p ? 'selected' : ''}>${'\u2003'.repeat(deep)}${esc(f.n)}</option>${opts(f.id, deep + 1)}`).join('');
   pk.classList.add('wide');
-  pk.innerHTML = `<div class="ph2">${note ? 'Daily doc' : 'File'}<span class="dby">·</span><span class="small dby">added by ${esc(PEOPLE[i.by]?.name || 'a former member')}</span><span style="margin-left:auto"></span>
+  pk.innerHTML = `<div class="ph2">${note ? 'Daily note' : 'File'}<span class="dby">·</span><span class="small dby">added by ${esc(PEOPLE[i.by]?.name || 'a former member')}</span><span style="margin-left:auto"></span>
    ${note ? '<div class="seg" id="dmode"><button type="button" data-m="read">Read</button><button type="button" data-m="edit">Write</button></div>' : i.file ? `<a class="btn ghost sm" href="/api/files/${esc(i.file.id)}?download=1" title="Download">${I('down')}<span class="hide-s">Download</span></a>` : ''}
    ${canDel(i) ? `<button type="button" class="btn ghost sm" id="ddel" title="Delete">${I('trash')}<span class="hide-s">Delete</span></button>` : ''}<button type="button" class="btn ghost sm" id="px" aria-label="Close">${I('x')}</button></div>
   <div class="pb2"><label class="sr" for="dn">Name</label><textarea id="dn" class="serif" style="resize:none;font-size:26px;border:0;padding:0;min-height:0;background:transparent;line-height:1.15" rows="1" maxlength="160" placeholder="Name">${esc(i.n)}</textarea>
   <div class="props"><label for="dday">Day</label><input type="date" id="dday" value="${i.d}"><label for="dpar">Folder</label><select id="dpar"><option value="">No folder</option>${opts('', 0)}</select></div>
-  ${note ? `<div id="dread" class="md"></div><div id="dedit"><label class="sr" for="dbody">Text</label><textarea id="dbody" class="docbody" style="min-height:260px" maxlength="200000" placeholder="What did you work on? What did you find? Write anything here.">${esc(i.body)}</textarea></div>
+  ${note ? `<div id="dread" class="md"></div><div id="dedit"><label class="sr" for="dbody">Text</label><textarea id="dbody" class="docbody" style="min-height:260px" maxlength="200000" placeholder="Write your notes here. Work, research, ideas, anything.">${esc(i.body)}</textarea></div>
   <div class="f"><span class="muted small">Files and images</span><div class="timgs" id="dimgs"></div><div id="datt" class="iatt"></div><input type="file" id="dinf" accept="${DTYPES}" multiple hidden></div><p class="muted small">Paste a screenshot or drop files here. Changes save as you type.</p>`
     : !i.file ? '<p class="muted">The file is missing.</p>' : isImg(i.file) ? `<button type="button" class="dbig" id="dbig" aria-label="Open full size"><img src="/api/files/${esc(i.file.id)}" alt="${esc(i.n)}"></button>`
     : isPdfF(i.file) ? `<div class="pdfbox dpdf"><iframe src="/api/files/${esc(i.file.id)}" title="${esc(i.n)}"></iframe></div><p class="small muted">PDF not showing? <a href="/api/files/${esc(i.file.id)}" target="_blank" rel="noopener">Open it in a new tab</a>.</p>`
@@ -1131,7 +1131,7 @@ async function openDaily(id, fresh) {
     $$('[data-dv]', pk).forEach(b => b.onclick = () => viewImg(im.map(a => a.id), +b.dataset.dv));
     $$('[data-dx]', pk).forEach(b => b.onclick = () => { const a = i.att.find(z => z.id === b.dataset.dx); if (!confirm(`Remove “${a.name}”? This deletes the file.`)) return; i.att = i.att.filter(z => z !== a); drawAtt(); save({ att: i.att.map(z => z.id) }, 10) });
   };
-  const jobs = new Set(), take = files => { const room = 20 - i.att.length - ups, list = [...files].slice(0, Math.max(0, room)); if (files.length > list.length) toast('A doc can have up to 20 files');
+  const jobs = new Set(), take = files => { const room = 20 - i.att.length - ups, list = [...files].slice(0, Math.max(0, room)); if (files.length > list.length) toast('A note can have up to 20 files');
     list.forEach(f => { ups++; const job = (async () => { try { const r = await upload(/^image\/(png|jpeg|webp)$/.test(f.type) ? await shrinkImg(f) : f, 'daily-att'); i.att = [...i.att, r]; save({ att: i.att.map(z => z.id) }, 10) } catch (e) { fail(e) } finally { ups--; jobs.delete(job); drawAtt() } })(); jobs.add(job) }); drawAtt() };
   const close = async () => {
     if (shut) return; shut = true; pk.onpaste = pk.ondragover = pk.ondrop = null; pk.classList.remove('on', 'wide'); $('#scrim').classList.remove('on');
@@ -1398,7 +1398,7 @@ $('#zlink').addEventListener('click', () => menu(false)); // other apps open in 
 $('#getapp').onclick = () => { if (inst.event) return installApp(); hold('tb-app-later', false); if (location.hash === '#home') go(); else location.hash = 'home' };
 $('#sb').addEventListener('click', e => { if (e.target.closest('a,button')) menu(false) });
 $('#signout').onclick = async () => { try { await pushOff().catch(e => console.error(e)); await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }) } finally { location.assign('/sign-in') } };
-addEventListener('hashchange', () => { dl.close?.(); dl.close = null; if (S) go() }); // Back also closes an open daily doc
+addEventListener('hashchange', () => { dl.close?.(); dl.close = null; if (S) go() }); // Back also closes an open daily note
 $('#view').innerHTML = '<p class="muted">Loading your workspace…</p>';
 refresh().then(() => { if (!onChat()) chatCheck(); return initPush() }, e => { $('#view').innerHTML = `<div class="err-banner">${esc(e.message)}</div><button class="btn" onclick="location.reload()">Try again</button>` });
 })();

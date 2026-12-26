@@ -1,14 +1,14 @@
 # Thirdbots Workspace
 
-The team admin panel: tasks, team chat, daily docs, projects, ideas, docs, money, website analytics, leads and settings. Built with Next.js and Neon (database and sign-in).
+The team admin panel: tasks, team chat, daily notes, projects, ideas, docs, money, website analytics, leads and settings. Built with Next.js and Neon (database and sign-in).
 
 ## How it fits together
 
 - **Database:** Neon project `raspy-hill-06648778`, branch `production` (`br-flat-haze-bif7v10o`), database `neondb`.
 - **Sign-in:** Neon Auth on the same branch. Email and password with a 6-digit email code, or Google.
 - **Who gets in:** only emails in the `team_members` table that are active. Admins invite people in Settings, Team access. Everyone else gets a "not on the team" page, even with a valid account. Invites can be a @thirdbots.com work email or a personal one (Gmail and so on).
-- **Roles:** Admin (everything, including access), Editor (also settings, and deleting other people's ideas and daily docs), Member (tasks, chat, projects, docs, leads).
-- **Daily docs:** `lib/daily.ts`, table `daily_items`. Folders, written docs and files in one table; `parent_id` is the folder. Files live in `files`, like every other upload.
+- **Roles:** Admin (everything, including access), Editor (also settings, and deleting other people's ideas and daily notes), Member (tasks, chat, projects, docs, leads).
+- **Daily notes:** `lib/daily.ts`, table `daily_items`. Folders, written docs and files in one table; `parent_id` is the folder. Files live in `files`, like every other upload.
 - **Home page and policy text:** edited in the database (`site_content`, `pages`), not in the panel. The website still reads the published copy from there.
 - **Public website hooks** (for thirdbots.com, no sign-in):
   - `GET /api/public/site`: published home page content and settings.
