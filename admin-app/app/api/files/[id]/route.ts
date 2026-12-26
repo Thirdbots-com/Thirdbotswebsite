@@ -8,7 +8,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     await requireMember('member');
     const f = await getFile((await params).id);
     if (!f) return NextResponse.json({ error: 'File not found.' }, { status: 404 });
-    const how = req.nextUrl.searchParams.get('download') ? 'attachment' : 'inline';
+    // Office files and ZIPs always download; the browser can't show them.
+    const how = req.nextUrl.searchParams.get('download') || !/^(image|audio|text)\/|^application\/pdf$/.test(f.mime) ? 'attachment' : 'inline';
     const audio = f.mime.startsWith('audio/'), size = f.data.length;
     const part = audio ? byteRange(req.headers.get('range'), size) : null;
     if (part === 'invalid') return new NextResponse(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });

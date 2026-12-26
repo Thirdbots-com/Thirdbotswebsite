@@ -4,7 +4,6 @@ import { connection } from 'next/server';
 import Script from 'next/script';
 import { getAccess } from '@/lib/member';
 import { APP_HTML, SPRITE } from '@/lib/shell';
-import { assistantName } from '@/lib/assistant';
 import { Logo } from './logo';
 import { SignOutButton } from './sign-out';
 
@@ -32,7 +31,7 @@ async function Gate() {
   }
   return (
     <>
-      <div dangerouslySetInnerHTML={{ __html: SPRITE + APP_HTML.replaceAll('Claude', assistantName()) }} />
+      <div dangerouslySetInnerHTML={{ __html: SPRITE + APP_HTML }} />
       <Script src="/app.js" strategy="afterInteractive" />
     </>
   );

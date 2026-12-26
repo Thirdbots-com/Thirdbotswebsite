@@ -1,14 +1,15 @@
 # Thirdbots Workspace
 
-The team admin panel: website analytics, home page and policy editing, leads, settings, tasks, projects, docs, and an AI chat assistant (Gemini or Claude). Built with Next.js and Neon (database and sign-in).
+The team admin panel: tasks, team chat, daily docs, projects, ideas, docs, money, website analytics, leads and settings. Built with Next.js and Neon (database and sign-in).
 
 ## How it fits together
 
 - **Database:** Neon project `raspy-hill-06648778`, branch `production` (`br-flat-haze-bif7v10o`), database `neondb`.
 - **Sign-in:** Neon Auth on the same branch. Email and password with a 6-digit email code, or Google.
 - **Who gets in:** only emails in the `team_members` table that are active. Admins invite people in Settings, Team access. Everyone else gets a "not on the team" page, even with a valid account. Invites can be a @thirdbots.com work email or a personal one (Gmail and so on).
-- **Roles:** Admin (everything, including access), Editor (website, pages, settings), Member (tasks, projects, docs, leads).
-- **Assistant:** `/api/claude` answers with Gemini (`lib/gemini.ts`, Gemini 3.5 Flash) or Claude (`lib/claude.ts`, Claude Opus 5.5). Both use the same tools, which act as the signed-in person. It can change tasks, docs and drafts. Publishing, emailing and deleting stay with people. Each change is logged in `activity_log` with `by_claude = true` (the column name is historical; it means "by the assistant"). The screens show whichever assistant is active.
+- **Roles:** Admin (everything, including access), Editor (also settings, and deleting other people's ideas and daily docs), Member (tasks, chat, projects, docs, leads).
+- **Daily docs:** `lib/daily.ts`, table `daily_items`. Folders, written docs and files in one table; `parent_id` is the folder. Files live in `files`, like every other upload.
+- **Home page and policy text:** edited in the database (`site_content`, `pages`), not in the panel. The website still reads the published copy from there.
 - **Public website hooks** (for thirdbots.com, no sign-in):
   - `GET /api/public/site`: published home page content and settings.
   - `POST /api/public/lead`: the contact form, which lands in Leads.
@@ -23,11 +24,6 @@ The team admin panel: website analytics, home page and policy editing, leads, se
 | `NEON_AUTH_BASE_URL` | Neon Auth URL of the same branch. |
 | `NEON_AUTH_COOKIE_SECRET` | Random secret, 32+ characters. Make a new one per environment. |
 | `ADMIN_EMAILS` | Comma-separated emails that become Admin on first sign-in. |
-| `GEMINI_API_KEY` | Gemini API key, from aistudio.google.com. |
-| `GEMINI_MODEL` | Optional. Defaults to `gemini-3.5-flash`. |
-| `GEMINI_THINKING` | Optional. `low` (default, a few seconds per answer) or `high` (slower, more careful). |
-| `ANTHROPIC_API_KEY` | Optional. Claude API key, from platform.claude.com, then Settings, API keys. |
-| `AI_PROVIDER` | Optional: `gemini` or `claude`. Without it, Claude is used when `ANTHROPIC_API_KEY` is set, otherwise Gemini. |
 | `PUBLIC_SITE_ORIGINS` | Website origins allowed to send leads and analytics, e.g. `https://thirdbots.com,https://www.thirdbots.com`. |
 | `APP_TIMEZONE` | Optional. Defaults to `Asia/Kolkata`. Sets what "today" means. |
 

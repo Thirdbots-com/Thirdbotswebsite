@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- database rows are untyped JSON-like records */
 /**
  * The workspace API. Every route checks the caller is an active team member,
- * and website routes need the editor role.
+ * and settings need the editor role.
  */
 import { NextResponse, type NextRequest } from 'next/server';
 import { ZodError } from 'zod';
@@ -9,6 +9,7 @@ import { HttpError, requireMember, type Member, type Role } from '@/lib/member';
 import * as D from '@/lib/data';
 import * as P from '@/lib/push';
 import * as C from '@/lib/chat';
+import * as Y from '@/lib/daily';
 
 type Ctx = { me: Member; body: any; params: string[]; url: URL };
 type Handler = (c: Ctx) => Promise<unknown>;
@@ -30,10 +31,6 @@ const routes: RouteDef[] = [
   ['PATCH', 'projects/:id', 'member', ({ me, body, params }) => D.updateProject(me, params[0], body)],
   ['DELETE', 'projects/:id', 'member', ({ me, params }) => D.deleteProject(me, params[0])],
 
-  ['PUT', 'site', 'editor', ({ me, body }) => D.saveSiteDraft(me, body)],
-  ['POST', 'site/publish', 'editor', ({ me }) => D.publishSite(me)],
-  ['PUT', 'pages/:slug', 'editor', ({ me, body, params }) => D.savePageDraft(me, params[0], body?.html)],
-  ['POST', 'pages/:slug/publish', 'editor', ({ me, params }) => D.publishPage(me, params[0])],
   ['PUT', 'settings', 'editor', ({ me, body }) => D.saveSettings(me, body)],
 
   ['PATCH', 'leads/:id', 'member', ({ me, body, params }) => D.updateLead(me, params[0], body)],
@@ -61,6 +58,12 @@ const routes: RouteDef[] = [
   ['POST', 'docs', 'member', ({ me, body }) => D.createDoc(me, body)],
   ['PATCH', 'docs/:id', 'member', ({ me, body, params }) => D.updateDoc(me, params[0], body)],
   ['DELETE', 'docs/:id', 'member', ({ me, params }) => D.deleteDoc(me, params[0])],
+
+  ['GET', 'daily', 'member', ({ url }) => Y.listDaily(url.searchParams.get('q'))],
+  ['POST', 'daily', 'member', ({ me, body }) => Y.createDaily(me, body)],
+  ['GET', 'daily/:id', 'member', ({ params }) => Y.getDaily(params[0])],
+  ['PATCH', 'daily/:id', 'member', ({ me, body, params }) => Y.updateDaily(me, params[0], body)],
+  ['DELETE', 'daily/:id', 'member', ({ me, params }) => Y.deleteDaily(me, params[0])],
 
   ['POST', 'ideas', 'member', ({ me, body }) => D.createIdea(me, body)],
   ['PATCH', 'ideas/:id', 'member', ({ me, body, params }) => D.updateIdea(me, params[0], body)],

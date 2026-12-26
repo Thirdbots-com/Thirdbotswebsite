@@ -10,8 +10,6 @@
     "dev:local": "node --use-system-ca node_modules/next/dist/bin/next dev"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.20.0",
-    "@google/genai": "^3.9.0",
     "@neon/auth": "^0.8.2",
     "@neondatabase/serverless": "^1.2.2",
     "next": "16.5.1",

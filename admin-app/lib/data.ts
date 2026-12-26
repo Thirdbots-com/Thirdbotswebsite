@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- database rows are untyped JSON-like records */
 /**
- * Everything the workspace reads and writes. API routes and Claude's tools both call these,
- * so the same checks and activity logging apply whoever makes the change.
+ * Everything the workspace reads and writes. The API routes call these,
+ * so the same checks and activity logging apply to every change.
  */
 import { z } from 'zod';
 import { sql } from '@/lib/db';
@@ -13,9 +13,6 @@ import { pushLater } from '@/lib/push';
 const STATUS_TO_DB = { backlog: 'backlog', todo: 'todo', prog: 'in_progress', review: 'in_review', done: 'done' } as const;
 export const STATUS_FROM_DB: Record<string, string> = { backlog: 'backlog', todo: 'todo', in_progress: 'prog', in_review: 'review', done: 'done' };
 export const STATUS_LABEL: Record<string, string> = { backlog: 'Backlog', todo: 'To do', prog: 'In progress', review: 'In review', done: 'Done' };
-
-const SECTION_LABEL: Record<string, string> = { hero: 'Hero', services: 'Services', approach: 'How we work', faq: 'FAQ', contact: 'Contact form' };
-const SECTION_KEY = Object.fromEntries(Object.entries(SECTION_LABEL).map(([k, v]) => [v, k]));
 
 /** The team works in India time; "today" and daily buckets use this zone. */
 export const TZ = process.env.APP_TIMEZONE || 'Asia/Kolkata';
@@ -96,7 +93,8 @@ async function checkTaskImages(ids: string[], keep: string[] = []) {
       and not exists (select 1 from public.docs d where d.file_id = f.id)
       and not exists (select 1 from public.money_entries e where e.receipt_id = f.id)
       and not exists (select 1 from public.ideas i where f.id = any(i.images) or f.id = any(i.attachments))
-      and not exists (select 1 from public.chat_messages c where f.id = any(c.images))`;
+      and not exists (select 1 from public.chat_messages c where f.id = any(c.images))
+      and not exists (select 1 from public.daily_items y where y.file_id = f.id or f.id = any(y.attachments))`;
   if (ok.length !== new Set(added).size) throw new HttpError(400, 'One of the images could not be found. Add it again.');
 }
 
@@ -138,21 +136,21 @@ export async function deleteTaskVoice(number: number, id: string) {
   return { voice: taskOut(r).voice };
 }
 
-export async function createTask(me: Member, raw: Partial<TaskInputT> & { voice?: unknown }, byClaude = false) {
+export async function createTask(me: Member, raw: Partial<TaskInputT> & { voice?: unknown }) {
   const v = TaskInput.parse({ t: '', s: 'todo', p: 2, a: '', d: '', l: '', pj: '', desc: '', img: [], ...raw });
   const voice = z.array(VoiceInput).max(MAX_VOICE, `A task can have up to ${MAX_VOICE} voice notes.`).parse(raw.voice ?? []);
   await checkTaskImages(v.img);
   await checkVoice(me, voice.map((x) => x.id));
   const [r] = await sql`insert into public.tasks (title, description, status, priority, project_id, assignee_id, created_by, created_via, labels, due_date, images, voice)
-    values (${v.t}, ${v.desc || null}, ${STATUS_TO_DB[v.s]}, ${v.p}, ${v.pj || null}, ${v.a || null}, ${me.id}, ${byClaude ? 'claude' : 'app'},
+    values (${v.t}, ${v.desc || null}, ${STATUS_TO_DB[v.s]}, ${v.p}, ${v.pj || null}, ${v.a || null}, ${me.id}, 'app',
       ${v.l ? [v.l] : []}, ${v.d || null}, ${v.img}, ${JSON.stringify(voice.map((x) => ({ ...x, by: me.id })))}::jsonb)
     returning *`;
-  if (v.t) await logActivity(me.id, 'created', 'task', r.number, { title: v.t }, byClaude);
+  if (v.t) await logActivity(me.id, 'created', 'task', r.number, { title: v.t });
   if (v.a && v.a !== me.id) await notifyAssigned(me, v.a, r.number, v.t);
   return taskOut(r);
 }
 
-export async function updateTask(me: Member, number: number, raw: Partial<TaskInputT>, byClaude = false) {
+export async function updateTask(me: Member, number: number, raw: Partial<TaskInputT>) {
   const [cur] = await sql`select * from public.tasks where number = ${number} and status <> 'cancelled'`;
   if (!cur) throw new HttpError(404, `TB-${number} doesn't exist.`);
   const v = TaskInput.partial().parse(raw);
@@ -166,7 +164,7 @@ export async function updateTask(me: Member, number: number, raw: Partial<TaskIn
   const gone = (taskOut(cur).img as string[]).filter((id) => !(next.img as string[]).includes(id));
   if (gone.length) await sql`delete from public.files where id = any(${gone}::uuid[])`;
   const changed = Object.keys(v).filter((k) => k !== 'desc' && k !== 'img' && (v as any)[k] !== (taskOut(cur) as any)[k]);
-  if (changed.length) await logActivity(me.id, 'updated', 'task', number, { title: next.t, changed, status: next.s }, byClaude);
+  if (changed.length) await logActivity(me.id, 'updated', 'task', number, { title: next.t, changed, status: next.s });
   if (v.a && v.a !== cur.assignee_id && v.a !== me.id)
     await notifyAssigned(me, v.a, number, next.t);
   if (v.s === 'review' && cur.status !== 'in_review' && cur.created_by && cur.created_by !== me.id)
@@ -183,20 +181,20 @@ export async function deleteTask(me: Member, number: number) {
 }
 
 export async function listComments(number: number) {
-  return sql`select c.id, c.body, c.by_claude, c.created_at, c.author_id, m.name, m.email
+  return sql`select c.id, c.body, c.created_at, c.author_id, m.name, m.email
     from public.task_comments c join public.tasks t on t.id = c.task_id
     left join public.team_members m on m.id = c.author_id
     where t.number = ${number} order by c.created_at`;
 }
 
-export async function addComment(me: Member, number: number, body: string, byClaude = false) {
+export async function addComment(me: Member, number: number, body: string) {
   const text = z.string().trim().min(1).max(5000).parse(body);
   const [t] = await sql`select id, title, assignee_id from public.tasks where number = ${number}`;
   if (!t) throw new HttpError(404, `TB-${number} doesn't exist.`);
-  const [c] = await sql`insert into public.task_comments (task_id, author_id, by_claude, body)
-    values (${t.id}, ${me.id}, ${byClaude}, ${text}) returning id, created_at`;
+  const [c] = await sql`insert into public.task_comments (task_id, author_id, body)
+    values (${t.id}, ${me.id}, ${text}) returning id, created_at`;
   if (t.assignee_id && t.assignee_id !== me.id)
-    await notify(t.assignee_id, 'mention', `${byClaude ? 'Claude' : me.name || me.email} commented on TB-${number}: ${t.title}`, `#tasks/${number}`);
+    await notify(t.assignee_id, 'mention', `${me.name || me.email} commented on TB-${number}: ${t.title}`, `#tasks/${number}`);
   return c;
 }
 
@@ -230,77 +228,7 @@ export async function deleteProject(me: Member, id: string) {
   await logActivity(me.id, 'deleted', 'project', id, { name: p.name });
 }
 
-/* ---------------- website: home page ---------------- */
-
-export const ServiceInput = z.object({
-  id: z.string().uuid().optional(),
-  name: z.string().trim().max(60),
-  tag: z.string().trim().max(30),
-  desc: z.string().max(600),
-  on: z.boolean(),
-  points: z.array(z.string().trim().max(120)).max(8).default([]).transform((a) => a.filter(Boolean)),
-  button: z.string().trim().max(40).default(''),
-});
-const HeroInput = z.object({ h: z.string().max(160), p: z.string().max(600), cta: z.string().max(40) });
-const SectionsInput = z.array(z.tuple([z.enum(Object.values(SECTION_LABEL) as [string, ...string[]]), z.union([z.literal(0), z.literal(1)])]));
-
-export async function getSiteDraft() {
-  const [content, services] = await Promise.all([
-    sql`select key, draft, published, published_at from public.site_content where key in ('hero','sections')`,
-    sql`select id, name, tag, description, bullets, cta_label, visible, position from public.services order by position, created_at`,
-  ]);
-  const hero = content.find((c) => c.key === 'hero');
-  const secs = content.find((c) => c.key === 'sections');
-  const order: string[] = secs?.draft?.order ?? Object.keys(SECTION_LABEL);
-  const hidden: string[] = secs?.draft?.hidden ?? [];
-  return {
-    hero: { h: hero?.draft?.headline ?? '', p: hero?.draft?.intro ?? '', cta: hero?.draft?.cta ?? '' },
-    sections: order.map((k) => [SECTION_LABEL[k] ?? k, hidden.includes(k) ? 0 : 1]) as [string, 0 | 1][],
-    services: services.map((s) => ({ id: s.id as string, name: s.name as string, tag: s.tag as string, desc: (s.description as string) ?? '', on: s.visible as boolean, points: (s.bullets as string[]) ?? [], button: (s.cta_label as string) ?? '' })),
-    publishedAt: hero?.published_at ?? null,
-    dirty: JSON.stringify(hero?.draft) !== JSON.stringify(hero?.published) || JSON.stringify(secs?.draft) !== JSON.stringify(secs?.published),
-  };
-}
-
-export async function saveSiteDraft(me: Member, raw: { hero?: unknown; sections?: unknown; services?: unknown }, byClaude = false) {
-  if (raw.hero) {
-    const h = HeroInput.parse(raw.hero);
-    const draft = { headline: h.h, intro: h.p, cta: h.cta };
-    await sql`insert into public.site_content (key, draft, updated_by) values ('hero', ${JSON.stringify(draft)}, ${me.id})
-      on conflict (key) do update set draft = excluded.draft, updated_by = excluded.updated_by, updated_at = now()`;
-  }
-  if (raw.sections) {
-    const s = SectionsInput.parse(raw.sections);
-    const draft = { order: s.map(([l]) => SECTION_KEY[l]), hidden: s.filter(([, on]) => !on).map(([l]) => SECTION_KEY[l]) };
-    await sql`insert into public.site_content (key, draft, updated_by) values ('sections', ${JSON.stringify(draft)}, ${me.id})
-      on conflict (key) do update set draft = excluded.draft, updated_by = excluded.updated_by, updated_at = now()`;
-  }
-  let services: { id: string }[] | undefined;
-  if (raw.services) {
-    const list = z.array(ServiceInput).max(20).parse(raw.services);
-    const keep = list.filter((s) => s.id).map((s) => s.id!);
-    await sql`delete from public.services where not (id = any(${keep}::uuid[]))`;
-    services = [];
-    for (const [i, s] of list.entries()) {
-      const [r] = s.id
-        ? await sql`update public.services set name = ${s.name}, tag = ${s.tag}, description = ${s.desc}, bullets = ${s.points}, cta_label = ${s.button || null}, visible = ${s.on}, position = ${i}, updated_by = ${me.id}
-            where id = ${s.id} returning id`
-        : await sql`insert into public.services (name, tag, description, bullets, cta_label, visible, position, updated_by)
-            values (${s.name}, ${s.tag}, ${s.desc}, ${s.points}, ${s.button || null}, ${s.on}, ${i}, ${me.id}) returning id`;
-      services.push({ id: r?.id });
-    }
-  }
-  await logActivity(me.id, 'edited', 'home page', null, { parts: Object.keys(raw) }, byClaude);
-  return { services };
-}
-
-export async function publishSite(me: Member) {
-  const services = await sql`select name, tag, description, bullets, cta_label from public.services where visible order by position`;
-  await sql`insert into public.site_content (key, draft) values ('services', ${JSON.stringify(services)})
-    on conflict (key) do update set draft = excluded.draft`;
-  await sql`update public.site_content set published = draft, published_at = now(), published_by = ${me.id} where key in ('hero','sections','services')`;
-  await logActivity(me.id, 'published', 'home page', null);
-}
+/* ---------------- what the public website shows ---------------- */
 
 /** What the public website reads. Only published content. */
 export async function getPublishedSite() {
@@ -314,28 +242,6 @@ export async function getPublishedSite() {
     settings: Object.fromEntries(settings.map((s) => [s.key, s.value])),
     pages,
   };
-}
-
-/* ---------------- pages and policies ---------------- */
-
-export async function listPages() {
-  return sql`select slug, title, status, draft_html, (published_html is distinct from draft_html) as dirty, published_at, updated_at from public.pages order by created_at`;
-}
-
-export async function savePageDraft(me: Member, slug: string, html: string, byClaude = false) {
-  const v = z.string().max(200000).parse(html);
-  const [r] = await sql`update public.pages set draft_html = ${v}, updated_by = ${me.id} where slug = ${slug} returning slug, title`;
-  if (!r) throw new HttpError(404, 'Page not found.');
-  if (byClaude) await logActivity(me.id, 'edited draft', 'page', slug, { title: r.title }, true);
-  return r;
-}
-
-export async function publishPage(me: Member, slug: string) {
-  const [r] = await sql`update public.pages set published_html = draft_html, status = 'published', published_at = now(), updated_by = ${me.id}
-    where slug = ${slug} returning id, title, draft_html`;
-  if (!r) throw new HttpError(404, 'Page not found.');
-  await sql`insert into public.page_versions (page_id, html, published_by) values (${r.id}, ${r.draft_html}, ${me.id})`;
-  await logActivity(me.id, 'published', 'page', slug, { title: r.title });
 }
 
 /* ---------------- leads ---------------- */
@@ -483,7 +389,7 @@ export async function deleteDoc(me: Member, id: string) {
 /** Vercel accepts request bodies up to 4.5 MB, so files are capped at 4 MB. */
 export const MAX_FILE = 4 * 1024 * 1024;
 
-type Upload = { name: string; mime: string; bytes: Buffer };
+export type Upload = { name: string; mime: string; bytes: Buffer };
 
 /** Works out what an upload really is from its name and first bytes, not the browser's claim. */
 export function sniff(name: string, bytes: Buffer): { kind: 'pdf' | 'md' | 'txt' | 'png' | 'jpg' | 'webp'; mime: string } | null {
@@ -499,7 +405,7 @@ export function sniff(name: string, bytes: Buffer): { kind: 'pdf' | 'md' | 'txt'
   return null;
 }
 
-async function saveFile(me: Member, f: Upload) {
+export async function saveFile(me: Member, f: Upload) {
   if (!f.bytes.length) throw new HttpError(400, 'That file is empty.');
   if (f.bytes.length > MAX_FILE) throw new HttpError(413, 'Files can be up to 4 MB.');
   const name = f.name.replace(/[\\/\r\n]/g, '_').slice(0, 200) || 'file';
@@ -682,7 +588,8 @@ async function checkIdeaFiles(ids: string[], keep: string[], kind: 'image' | 'pd
       and not exists (select 1 from public.money_entries e where e.receipt_id = f.id)
       and not exists (select 1 from public.tasks t where f.id = any(t.images))
       and not exists (select 1 from public.ideas i where f.id = any(i.images) or f.id = any(i.attachments))
-      and not exists (select 1 from public.chat_messages c where f.id = any(c.images))`;
+      and not exists (select 1 from public.chat_messages c where f.id = any(c.images))
+      and not exists (select 1 from public.daily_items y where y.file_id = f.id or f.id = any(y.attachments))`;
   if (ok.length !== new Set(added).size) throw new HttpError(400, `One of the ${kind === 'pdf' ? 'PDFs' : 'images'} could not be found. Add it again.`);
 }
 
@@ -811,20 +718,18 @@ export async function recordEvent(raw: unknown, country: string | null) {
 /* ---------------- everything the workspace needs on load ---------------- */
 
 export async function loadState(me: Member) {
-  const [team, projects, tasks, site, settings, leads, checkins, inbox, activity, pages, docs, money, ideas] = await Promise.all([
+  const [team, projects, tasks, settings, leads, checkins, inbox, activity, docs, money, ideas] = await Promise.all([
     listTeam(),
     sql`select id, name, color, status, target_date, created_by from public.projects where status <> 'archived' order by created_at`,
     listTasks(),
-    getSiteDraft(),
     getSettingsFlat(),
     listLeads(),
     sql`select member_id, body from public.checkins where day = (now() at time zone ${TZ})::date`,
     sql`select id, kind, title, link, read_at, created_at from public.notifications where member_id = ${me.id} order by created_at desc limit 40`,
-    sql`select a.action, a.entity, a.entity_id, a.detail, a.by_claude, a.created_at, a.actor_id from public.activity_log a order by a.created_at desc limit 15`,
-    listPages(),
+    sql`select a.action, a.entity, a.entity_id, a.detail, a.created_at, a.actor_id from public.activity_log a order by a.created_at desc limit 15`,
     sql`select d.id, d.title, d.category, d.body, d.format, d.file_id, d.file_name, d.file_size, d.updated_at, d.author_id from public.docs d order by d.updated_at desc`,
     listMoney(),
     listIdeas(),
   ]);
-  return { me, team, projects, tasks, site, settings, leads, checkins, inbox, activity, pages, docs, money, ideas, moneyCategories: MONEY_CATEGORIES, today: new Date().toISOString().slice(0, 10) };
+  return { me, team, projects, tasks, settings, leads, checkins, inbox, activity, docs, money, ideas, moneyCategories: MONEY_CATEGORIES, today: new Date().toISOString().slice(0, 10) };
 }

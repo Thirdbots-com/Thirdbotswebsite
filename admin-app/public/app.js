@@ -1,6 +1,4 @@
-/* Thirdbots workspace: the screens. Data comes from /api/v1 (Neon), Claude from /api/claude. */
-/* The assistant's name, as the server wrote it into the page. */
-const AI = document.getElementById('cp')?.getAttribute('aria-label') || 'Claude';
+/* Thirdbots workspace: the screens. Data comes from /api/v1 (Neon). */
 (() => {
 'use strict';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -21,7 +19,7 @@ const fail = e => { console.error(e); toast(e.message || 'Something went wrong')
 /* Debounced saves, keyed, so typing doesn't send a request per keystroke. flush() sends one now. */
 const pending = new Map();
 function later(key, fn, ms = 700) { clearTimeout(pending.get(key)?.t); const job = { fn, t: setTimeout(() => flush(key), ms) }; pending.set(key, job) }
-/* Saves that are running, so Publish can wait for one that started a moment ago. */
+/* Saves that are running, so flush() can wait for one that started a moment ago. */
 const running = new Map();
 async function flush(key) {
   const job = pending.get(key);
@@ -64,15 +62,18 @@ const stName = k => (ST.find(s => s[0] === k) || [, k])[1];
 const empty = (title, text) => `<div class="empty"><b>${title}</b>${text}</div>`;
 
 /* ---------- router ---------- */
-const T = { home: 'My day', inbox: 'Inbox', chat: 'Chat', analytics: 'Analytics', homepage: 'Home page', pages: 'Pages and policies', leads: 'Leads', settings: 'Settings', tasks: 'Tasks', projects: 'Projects', ideas: 'Ideas', docs: 'Docs', money: 'Money', team: 'Team' };
-const GRP = { analytics: 'Website', homepage: 'Website', pages: 'Website', leads: 'Website', settings: 'Website', tasks: 'Team', projects: 'Team', ideas: 'Team', docs: 'Team', money: 'Team', team: 'Team' };
-let ui = { range: 30, view: 'board', mine: false, pj: '', pol: 'privacy', set: 'brand' };
+const T = { home: 'My day', inbox: 'Inbox', chat: 'Chat', analytics: 'Analytics', leads: 'Leads', settings: 'Settings', tasks: 'Tasks', projects: 'Projects', ideas: 'Ideas', daily: 'Daily docs', docs: 'Docs', money: 'Money', team: 'Team' };
+const GRP = { analytics: 'Website', leads: 'Website', settings: 'Website', projects: 'Team', daily: 'Team', ideas: 'Team', docs: 'Team', money: 'Team', team: 'Team' };
+let ui = { range: 30, view: 'board', mine: false, pj: '', set: 'brand' };
 function go() {
   const [r, arg] = (location.hash.slice(1) || 'home').split('/'); const k = T[r] ? r : 'home';
+  if (k === 'daily') { if (dl.at !== (arg || '')) { dl.q = ''; dl.run++ } dl.at = arg || '' }
   if (k === 'chat' && arg) { tc.goto = +arg; history.replaceState(null, '', '#chat') } // a link to one message
   $$('.nv[href],.tbar a').forEach(a => { const on = a.getAttribute('href') === '#' + k; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') });
   $('#crumb').innerHTML = (GRP[k] ? `<span>${GRP[k]}</span><span>/</span>` : '') + `<b>${T[k]}</b>`;
   $('#view').classList.toggle('chatv', k === 'chat');
+  $('#topnew').hidden = k === 'tasks' || k === 'home'; // those pages have their own New task button
+  ['ondragenter', 'ondragover', 'ondragleave', 'ondrop'].forEach(e => $('#view')[e] = null);
   $('#view').innerHTML = R[k](); (A[k] || (() => {}))();
   $('#mn').scrollTop = 0; menu(false); counts();
   if (k === 'tasks' && arg) openTask(+arg);
@@ -84,6 +85,7 @@ function counts() {
   $('#taskct').textContent = S.tasks.filter(t => t.s !== 'done' && t.a === ME.id).length || '';
   $('#leadct').textContent = S.leads.filter(l => l.st === 'New').length || '';
   $('#chatct').textContent = tc.unread || ''; $('#chattab').textContent = tc.unread ? Math.min(tc.unread, 99) : ''; document.title = (tc.unread ? `(${tc.unread}) ` : '') + pageTitle;
+  const cs = $('#qchat'); if (cs) cs.textContent = tc.unread ? `${plural(tc.unread, 'new message', 'new messages')}${PEOPLE[tc.by] ? ', latest from ' + PEOPLE[tc.by].name : ''}` : 'Talk with the team and share updates';
   const news = S.inbox.some(n => !n.read_at); $$('.dotn').forEach(d => { d.style.display = news ? '' : 'none' });
 }
 function meCard() {
@@ -296,7 +298,7 @@ async function checkUnread() {
   if (r.tags > had.size) { await news(); if (location.hash === '#inbox' && !$('#peek').classList.contains('on')) go(); if (onChat()) return }
   const tag = unreadTags().find(n => !had.has(n.id));
   if (tc.unread !== null && r.unread > tc.unread && !(push.state === 'on' && !push.pick.chat)) toast(tag ? tag.title : `New chat message from ${PEOPLE[r.by]?.name || 'the team'}`);
-  tc.unread = r.unread; counts();
+  tc.unread = r.unread; tc.by = r.by; counts();
 }
 let tick = 0;
 const chatCheck = () => (onChat() ? loadChat() : checkUnread()).catch(e => console.error(e)); // the next check tries again
@@ -575,8 +577,9 @@ R.home = () => {
   <div class="stack">
   <div id="appbox"></div>
   <div id="pushbox" data-at="home"></div>
-  <div class="brief"><span class="av lg claudeav">${I('spark')}</span><div><h3>Today at a glance</h3><ul>${brief.map(b => `<li>${b}</li>`).join('')}</ul>
-   <div class="row"><button class="btn sm" data-ask="What's pending for the team today? Flag anything overdue.">Ask ${AI} what's pending</button>${nl.length ? `<button class="btn sm" data-ask="Draft short replies to the new leads for me to send.">Draft lead replies</button>` : ''}<a class="btn sm" href="#analytics">Open analytics</a></div></div></div>
+  <div class="quick"><a class="card" href="#tasks"><span class="qi">${I('check')}</span><span class="t"><b>Tasks</b><small>${mine.length ? `${mine.length} open for you${due.some(t => t.a === ME.id) ? `, ${due.filter(t => t.a === ME.id).length} due today or late` : ''}` : 'Nothing assigned to you'}</small></span></a>
+   <a class="card" href="#chat"><span class="qi">${I('chat')}</span><span class="t"><b>Team chat</b><small id="qchat"></small></span></a></div>
+  <div class="brief"><div><h3>Today at a glance</h3><ul>${brief.map(b => `<li>${b}</li>`).join('')}</ul></div></div>
   <div class="g21">
    <div class="card"><div class="hd"><h3>My tasks</h3><a class="btn ghost sm" href="#tasks">View all</a></div><div>${mine.map(trow).join('') || empty('Nothing assigned to you.', 'New tasks for you will show up here.')}</div></div>
    <div class="stack">
@@ -588,10 +591,10 @@ R.home = () => {
 };
 function actRow(a) {
   const d = a.detail || {}; const what = d.title || d.name || d.email || '';
-  const who = a.by_claude ? `<b>${AI}</b> for ${esc(PEOPLE[a.actor_id]?.name || 'someone')}` : a.actor_id ? `<b>${esc(PEOPLE[a.actor_id]?.name || 'Someone')}</b>` : '<b>Website</b>';
+  const who = a.actor_id ? `<b>${esc(PEOPLE[a.actor_id]?.name || 'Someone')}</b>` : '<b>Website</b>';
   const ent = a.entity === 'task' && a.entity_id ? `TB-${a.entity_id}` : a.entity;
   const extra = a.entity === 'task' && d.status && (d.changed || []).includes('s') ? ` to ${stName(d.status)}` : '';
-  return `<div class="li act">${a.by_claude ? `<span class="av claudeav">${I('spark')}</span>` : a.actor_id ? av(a.actor_id) : `<span class="av" style="background:#949089">${I('user')}</span>`}<span class="t">${who} ${esc(a.action)} ${esc(ent)}${what ? ` “${esc(what)}”` : ''}${extra}<small>${ago(a.created_at)}</small></span></div>`;
+  return `<div class="li act">${a.actor_id ? av(a.actor_id) : `<span class="av" style="background:#949089">${I('user')}</span>`}<span class="t">${who} ${esc(a.action)} ${esc(ent)}${what ? ` “${esc(what)}”` : ''}${extra}<small>${ago(a.created_at)}</small></span></div>`;
 }
 const trow = t => `<button class="li" type="button" data-task="${t.id}"><span class="st ${t.s}"></span><span class="t"><b>${esc(t.t)}</b><small>TB-${t.id}${PJ[t.pj] ? ' · ' + esc(PJ[t.pj][0]) : ''}</small></span><span class="pr p${t.p}"><i></i><i></i><i></i></span><span class="due ${t.d && t.d < dd(0) && t.s !== 'done' ? 'late' : ''}">${fmt(t.d)}</span>${av(t.a)}</button>`;
 A.home = () => {
@@ -656,76 +659,11 @@ function drawChart(d) {
 }
 addEventListener('resize', () => { if (location.hash === '#analytics' && AN[ui.range]) drawChart(AN[ui.range].d.series) });
 
-/* ---------- Home page editor ---------- */
 const roNote = what => `<div class="err-banner" style="background:var(--infob);color:var(--info)">You can view ${what}. Editing needs the editor or admin role.</div>`;
-R.homepage = () => `<div class="ph"><div><h1>Home page</h1><p>Edit the text and services on thirdbots.com. Your edits save as a draft; Publish puts them live.</p></div><div style="display:flex;gap:8px;align-items:center"><span class="chip warn" id="dirty" ${S.site.dirty ? '' : 'hidden'}>Unpublished changes</span>${canEdit() ? '<button class="btn ink" id="pub">Publish</button>' : ''}</div></div>
-${canEdit() ? '' : roNote('the home page')}
-<div class="ed"><div class="stack">
- <div class="card"><div class="hd"><h3>Hero</h3></div><div class="bd form">
-  <label class="f">Headline<input type="text" id="hh" maxlength="160" value="${esc(S.site.hero.h)}"></label>
-  <label class="f">Intro<textarea id="hp" maxlength="600">${esc(S.site.hero.p)}</textarea></label>
-  <label class="f">Button text<input type="text" id="hc" maxlength="40" value="${esc(S.site.hero.cta)}"></label></div></div>
- <div class="card"><div class="hd"><h3>Services</h3>${canEdit() ? `<button class="btn sm" id="addsv">${I('plus')}Add service</button>` : ''}</div><div class="bd stack" id="svl"></div></div>
- <div class="card"><div class="hd"><h3>Sections</h3><span class="muted small">Show, hide or reorder</span></div><div class="bd secl" id="secl"></div></div>
-</div>
-<div class="prev" aria-label="Live preview"><div class="pbar"><i></i><i></i><i></i><span>thirdbots.com</span></div><div class="pv" id="pv"></div></div></div>`;
-A.homepage = () => {
-  const site = S.site;
-  const saveSite = () => later('site', async () => {
-    const res = await api('PUT', 'site', { hero: site.hero, sections: site.sections, services: site.services.map(s => ({ id: s.id, name: s.name, tag: s.tag, desc: s.desc, on: s.on, points: (s.points || []).filter(Boolean), button: s.button || '' })) });
-    if (res.services && res.services.length === site.services.length) res.services.forEach((r, i) => site.services[i].id = r.id);
-  });
-  const dirty = () => { site.dirty = true; $('#dirty').hidden = false; saveSite() };
-  const pv = () => { $('#pv').innerHTML = `<div class="pn"><span class="logo">${MK}${esc(S.settings.name || 'Thirdbots')}</span><span>Services · Approach · FAQ</span></div><h2>${esc(site.hero.h)}</h2><p>${esc(site.hero.p)}</p><span class="pb">${esc(site.hero.cta)}</span>${(site.sections.find(s => s[0] === 'Services') || [, 1])[1] ? `<div class="ps">${site.services.filter(s => s.on).map(s => `<div><b>${esc(s.name)}<em>${esc(s.tag)}</em></b>${esc(s.desc)}</div>`).join('')}</div>` : ''}` };
-  const svl = () => {
-    $('#svl').innerHTML = site.services.map((s, i) => `<div class="svc ${s.on ? '' : 'off'}"><div class="tt"><b>${esc(s.name) || 'New service'}</b><button class="sw" role="switch" aria-checked="${s.on}" aria-label="Show ${esc(s.name)} on the website" data-sv-on="${i}"></button><button class="btn ghost sm" data-sv-up="${i}" aria-label="Move up">${I('up')}</button><button class="btn ghost sm danger" data-sv-del="${i}" aria-label="Delete ${esc(s.name)}">${I('trash')}</button></div>
-    <div class="form" style="max-width:none"><div class="r2"><label class="f">Name<input type="text" maxlength="60" data-sv="${i}" data-k="name" value="${esc(s.name)}"></label><label class="f">Label<select data-sv="${i}" data-k="tag">${['Booking now', 'Launching soon', 'New', 'Waitlist'].map(o => `<option ${o === s.tag ? 'selected' : ''}>${o}</option>`).join('')}</select></label></div><label class="f">Description<textarea maxlength="600" data-sv="${i}" data-k="desc">${esc(s.desc)}</textarea></label><div class="r2"><label class="f">Points, one per line<textarea maxlength="900" data-sv="${i}" data-k="points">${esc((s.points || []).join('\n'))}</textarea></label><label class="f">Button text<input type="text" maxlength="40" data-sv="${i}" data-k="button" value="${esc(s.button || '')}" placeholder="Ask about ${esc(s.name || 'this service')}"></label></div></div></div>`).join('') || '<p class="muted">No services yet.</p>';
-    $$('[data-sv]').forEach(e => e.oninput = () => { site.services[e.dataset.sv][e.dataset.k] = e.dataset.k === 'points' ? e.value.split('\n').map(x => x.trim()).slice(0, 8) : e.value; pv(); dirty(); if (e.dataset.k === 'name') e.closest('.svc').querySelector('.tt b').textContent = e.value || 'New service' });
-    $$('[data-sv-on]').forEach(b => b.onclick = () => { const s = site.services[b.dataset.svOn]; s.on = !s.on; svl(); pv(); dirty() });
-    $$('[data-sv-del]').forEach(b => b.onclick = () => { const s = site.services[b.dataset.svDel]; if (confirm(`Delete the "${s.name || 'new'}" service? This removes it from the draft; the live site changes when you publish.`)) { site.services.splice(b.dataset.svDel, 1); svl(); pv(); dirty(); toast('Service deleted from the draft') } });
-    $$('[data-sv-up]').forEach(b => b.onclick = () => { const i = +b.dataset.svUp; if (!i) return; [site.services[i - 1], site.services[i]] = [site.services[i], site.services[i - 1]]; svl(); pv(); dirty() });
-    lock();
-  };
-  const secl = () => {
-    $('#secl').innerHTML = site.sections.map((s, i) => `<div class="sec"><span class="grip" aria-hidden="true">⋮⋮</span><b>${esc(s[0])}</b><button class="btn ghost sm" data-se-up="${i}" aria-label="Move ${esc(s[0])} up">${I('up')}</button><button class="sw" role="switch" aria-checked="${!!s[1]}" aria-label="Show ${esc(s[0])}" data-se="${i}"></button></div>`).join('');
-    $$('[data-se]').forEach(b => b.onclick = () => { const s = site.sections[b.dataset.se]; s[1] = s[1] ? 0 : 1; secl(); pv(); dirty() });
-    $$('[data-se-up]').forEach(b => b.onclick = () => { const i = +b.dataset.seUp; if (!i) return; [site.sections[i - 1], site.sections[i]] = [site.sections[i], site.sections[i - 1]]; secl(); dirty() });
-    lock();
-  };
-  const lock = () => { if (!canEdit()) $$('#view input,#view textarea,#view select,#view .sw,#view [data-sv-up],#view [data-sv-del],#view [data-se-up]').forEach(e => e.disabled = true) };
-  [['hh', 'h'], ['hp', 'p'], ['hc', 'cta']].forEach(([id, k]) => $('#' + id).oninput = e => { site.hero[k] = e.target.value; pv(); dirty() });
-  if (canEdit()) {
-    $('#addsv').onclick = () => { site.services.push({ name: '', tag: 'New', desc: '', on: true, points: [], button: '' }); svl(); pv(); dirty(); $$('[data-k=name]').pop().focus() };
-    $('#pub').onclick = async () => {
-      if (site.services.some(s => !s.name.trim())) return toast('Give every service a name first');
-      if (!confirm('Publish these changes to thirdbots.com?')) return;
-      try { await flush('site'); await api('POST', 'site/publish'); site.dirty = false; $('#dirty').hidden = true; toast('Published to thirdbots.com') } catch (e) { fail(e) }
-    };
-  }
-  pv(); svl(); secl(); lock();
-};
-
-/* ---------- Pages and policies ---------- */
-R.pages = () => { const pg = S.pages.find(p => p.slug === ui.pol) || S.pages[0]; ui.pol = pg?.slug;
-  return `<div class="ph"><div><h1>Pages and policies</h1><p>Edit any page like a document. Publish when it reads right.</p></div><div style="display:flex;gap:8px">${pg ? `<button class="btn" data-ask="Review the ${esc(pg.title.toLowerCase())} draft for anything unclear or missing. Don't change it, just tell me.">${I('spark')}Ask ${AI} to review</button>` : ''}${canEdit() ? '<button class="btn ink" id="ppub">Publish</button>' : ''}</div></div>
-${canEdit() ? '' : roNote('pages')}
-<div class="pol"><div class="card"><div class="hd"><h3>Pages</h3></div>${S.pages.map(p => `<button class="li" type="button" data-pol="${p.slug}" style="${ui.pol === p.slug ? 'background:var(--sel)' : ''}">${I('file')}<span class="t"><b>${esc(p.title)}</b><small>${p.dirty ? 'Draft has unpublished changes' : 'Published'}${p.published_at ? ' · ' + ago(p.published_at) : ''}</small></span></button>`).join('')}
- <div class="li"><span class="t"><b class="muted">Home</b><small>Edit in Home page</small></span><a class="btn ghost sm" href="#homepage">Open</a></div></div>
- <div class="card"><div class="tb" role="toolbar" aria-label="Formatting">${[['bold', 'B', 'Bold'], ['italic', 'I', 'Italic'], ['formatBlock:h2', 'H', 'Heading'], ['formatBlock:p', '¶', 'Paragraph'], ['insertUnorderedList', '•', 'Bullet list'], ['createLink', 'Link', 'Add link'], ['undo', '↶', 'Undo'], ['redo', '↷', 'Redo']].map(([c, l, a]) => `<button type="button" data-ex="${c}" aria-label="${a}" title="${a}"><b>${l}</b></button>`).join('')}<span style="margin-left:auto" class="muted small" id="saved">${pg?.dirty ? 'Draft, not published yet' : 'Up to date'}</span></div>
- <div class="rich" id="rich" contenteditable="${canEdit()}" spellcheck="true" aria-label="Page content"></div></div></div>` };
-A.pages = () => {
-  const pg = S.pages.find(p => p.slug === ui.pol); if (!pg) return;
-  $('#rich').innerHTML = pg.draft_html;
-  $$('[data-pol]').forEach(b => b.onclick = async () => { await flush('page-' + ui.pol); ui.pol = b.dataset.pol; go() });
-  if (!canEdit()) { $$('[data-ex]').forEach(b => b.disabled = true); return }
-  $('#rich').oninput = () => { pg.draft_html = $('#rich').innerHTML; pg.dirty = true; $('#saved').textContent = 'Saving…'; later('page-' + pg.slug, async () => { await api('PUT', 'pages/' + pg.slug, { html: pg.draft_html }); if ($('#saved')) $('#saved').textContent = 'Draft saved' }) };
-  $$('[data-ex]').forEach(b => b.onmousedown = e => { e.preventDefault(); const [c, v] = b.dataset.ex.split(':'); if (c === 'createLink') { const u = prompt('Link address (https://…)'); if (u && /^(https?:|mailto:|#|\/)/i.test(u)) document.execCommand('createLink', false, u) } else document.execCommand(c, false, v || null); $('#rich').oninput() });
-  $('#ppub').onclick = async () => { if (!confirm(`Publish the ${pg.title.toLowerCase()} to thirdbots.com?`)) return; try { await flush('page-' + pg.slug); await api('POST', `pages/${pg.slug}/publish`); pg.dirty = false; pg.published_at = new Date().toISOString(); toast(`${pg.title} published`); go() } catch (e) { fail(e) } };
-};
 
 /* ---------- Leads ---------- */
 const LST = { New: 'info', Contacted: '', 'Proposal sent': 'warn', Won: 'ok', Lost: 'bad' };
-R.leads = () => `<div class="ph"><div><h1>Leads</h1><p>Every brief sent from the website's contact form lands here.</p></div>${S.leads.some(l => l.st === 'New') ? `<button class="btn" data-ask="Draft short replies to the new leads for me to send.">${I('spark')}Draft replies with Claude</button>` : ''}</div>
+R.leads = () => `<div class="ph"><div><h1>Leads</h1><p>Every brief sent from the website's contact form lands here.</p></div></div>
 <div class="card" style="overflow-x:auto">${S.leads.length ? `<table style="min-width:720px"><thead><tr><th>Name</th><th>Wants</th><th>When</th><th>Status</th><th class="n">Received</th></tr></thead><tbody>
 ${S.leads.map((l, i) => `<tr><td><b style="font-weight:500">${esc(l.n)}</b>${l.c ? ' · ' + esc(l.c) : ''}<br><a class="small" href="mailto:${esc(l.e)}">${esc(l.e)}</a><br><span class="muted small">${esc(l.m)}</span></td><td>${esc(l.s)}</td><td class="muted">${esc(l.w)}</td><td><select data-lead="${i}" style="height:30px;width:auto">${Object.keys(LST).map(s => `<option ${s === l.st ? 'selected' : ''}>${s}</option>`).join('')}</select></td><td class="n muted">${fmt(l.d)}</td></tr>`).join('')}</tbody></table>` : empty('No leads yet.', 'Briefs from the contact form on thirdbots.com will appear here once the form is connected.')}</div>`;
 A.leads = () => $$('[data-lead]').forEach(s => s.onchange = async () => { const l = S.leads[s.dataset.lead], before = l.st; l.st = s.value; counts(); try { await api('PATCH', 'leads/' + l.id, { st: l.st }); toast('Lead updated') } catch (e) { l.st = before; s.value = before; counts(); fail(e) } });
@@ -736,7 +674,7 @@ const fld = (k, l, t = 'text', ph = '') => `<label class="f">${l}<input type="${
 R.settings = () => `<div class="ph"><div><h1>Settings</h1><p>Brand, contact details, social links, search and who can sign in.</p></div>${ui.set !== 'access' && ui.set !== 'style' && canEdit() ? '<button class="btn ink" id="ssave">Save changes</button>' : ''}</div>
 <div class="tabs" role="tablist">${SETT.map(([k, n]) => `<button role="tab" aria-selected="${ui.set === k}" class="${ui.set === k ? 'on' : ''}" data-st="${k}">${n}</button>`).join('')}</div>${!canEdit() && ui.set !== 'access' ? roNote('settings') : ''}<div id="stb">${ST_[ui.set]()}</div>`;
 const ST_ = {
-  brand: () => `<div class="form">${fld('name', 'Brand name')}${fld('tagline', 'Tagline')}<div class="f"><span class="muted small">Logo</span><div class="drop"><span class="logo" style="font-size:28px">${MK}${esc(S.settings.name || 'Thirdbots')}</span><span>The logo is part of the website code. Ask a developer, or Claude in code, to replace it.</span></div></div></div>`,
+  brand: () => `<div class="form">${fld('name', 'Brand name')}${fld('tagline', 'Tagline')}<div class="f"><span class="muted small">Logo</span><div class="drop"><span class="logo" style="font-size:28px">${MK}${esc(S.settings.name || 'Thirdbots')}</span><span>The logo is part of the website code, so it can’t be changed here.</span></div></div></div>`,
   contact: () => `<div class="form">${fld('email', 'Contact email', 'email')}<div class="r2">${fld('phone', 'Phone', 'text', '+91 …')}${fld('whatsapp', 'WhatsApp', 'text', 'Optional')}</div>${fld('address', 'Business address', 'text', 'Shown in the footer and legal pages')}</div>`,
   social: () => `<div class="form">${fld('insta', 'Instagram', 'url', 'https://instagram.com/…')}${fld('linkedin', 'LinkedIn', 'url', 'https://linkedin.com/company/…')}${fld('x', 'X', 'url', 'https://x.com/…')}${fld('youtube', 'YouTube', 'url', 'https://youtube.com/@…')}<p class="muted small">Filled links appear as icons in the website footer.</p></div>`,
   seo: () => `<div class="form">${fld('title', 'Page title')}<label class="f">Meta description<textarea data-set="desc" maxlength="400">${esc(S.settings.desc)}</textarea></label><div class="f"><span class="muted small">Google preview</span><div class="serp" id="serp"></div></div></div>`,
@@ -745,7 +683,7 @@ const ST_ = {
   <div class="card bd" style="text-align:center"><span class="serif" style="font-size:34px">Intelligent agents and websites.</span><p class="muted" style="margin-top:6px">Body text in Geist looks like this.</p><span class="btn ink" style="margin-top:12px">Book a call</span></div><p class="muted small">The brand style is a reference for the team. Colours and fonts are set in the website code.</p></div>`,
   access: () => `<div class="form" style="max-width:760px">${isAdmin() ? `<form id="invf" style="display:flex;gap:8px;flex-wrap:wrap"><input type="email" id="inv" placeholder="Work or personal email" required style="flex:1;min-width:200px"><input type="text" id="invn" placeholder="Name" style="width:150px"><select id="invr" style="width:120px"><option value="member">Member</option><option value="editor">Editor</option><option value="admin">Admin</option></select><button class="btn ink" type="submit">Invite</button></form>` : '<p class="muted">Only admins can invite people or change roles.</p>'}
   <div class="card">${S.team.map(m => `<div class="li" style="${m.active ? '' : 'opacity:.55'}">${av(m.id)}<span class="t"><b data-nm="${m.id}">${esc(PEOPLE[m.id].name)}${m.id === ME.id ? ' (you)' : ''}${isAdmin() || m.id === ME.id ? ` <button class="btn ghost sm" type="button" data-ren="${m.id}" aria-label="Change name of ${esc(PEOPLE[m.id].name)}" style="height:24px;padding:0 8px;margin-left:4px;font-weight:400">Edit name</button>` : ''}</b><small>${esc(m.email)}${/@thirdbots\.com$/i.test(m.email) ? '' : ' (personal)'} · ${!m.active ? 'Access removed' : m.signed_up ? 'Signed in' : 'Invited, not signed in yet'}</small></span>${isAdmin() ? `<select data-role="${m.id}" style="width:110px;height:30px">${['admin', 'editor', 'member'].map(r => `<option value="${r}" ${r === m.role ? 'selected' : ''}>${r[0].toUpperCase() + r.slice(1)}</option>`).join('')}</select>${m.id !== ME.id ? `<button class="btn ghost sm" data-act="${m.id}">${m.active ? 'Remove' : 'Restore'}</button>` : ''}` : `<span class="chip">${m.role}</span>`}</div>`).join('')}</div>
-  <p class="muted small">Admins change everything, including who has access. Editors edit the website, pages and settings. Members use tasks, projects, docs and leads. Invite a @thirdbots.com or a personal email such as Gmail. Invited people create their account on the sign-in page with that same email, or use Continue with Google if it is a Google account. Remove someone here and they lose access at once.</p></div>`,
+  <p class="muted small">Admins change everything, including who has access. Editors also change the settings. Members use tasks, chat, projects, docs and leads. Invite a @thirdbots.com or a personal email such as Gmail. Invited people create their account on the sign-in page with that same email, or use Continue with Google if it is a Google account. Remove someone here and they lose access at once.</p></div>`,
 };
 A.settings = () => {
   $$('[data-st]').forEach(b => b.onclick = () => { ui.set = b.dataset.st; go() });
@@ -778,7 +716,7 @@ const vis = () => S.tasks.filter(t => (!ui.mine || t.a === ME.id) && (!ui.pj || 
 const card = t => `<button class="tc" type="button" draggable="true" data-task="${t.id}"><span class="id">TB-${t.id}</span><b>${esc(t.t)}</b><span class="meta"><span class="pr p${t.p}" title="Priority"><i></i><i></i><i></i></span>${t.l ? `<span class="chip">${esc(t.l)}</span>` : ''}${t.img?.length ? `<span class="imgn" title="${t.img.length} image${t.img.length === 1 ? '' : 's'}">${I('img')}${t.img.length}</span>` : ''}${t.voice?.length ? `<span class="imgn" title="${t.voice.length} voice note${t.voice.length === 1 ? '' : 's'}">${I('mic')}${t.voice.length}</span>` : ''}${t.d ? `<span class="due ${t.d < dd(0) && t.s !== 'done' ? 'late' : ''}">${fmt(t.d)}</span>` : ''}${av(t.a)}</span></button>`;
 function drawTasks() {
   const w = $('#tw'); if (!w) return; const v = vis();
-  if (!S.tasks.length) { w.innerHTML = `<div class="card">${empty('No tasks yet.', `Press New task, or ask ${AI}: “Add a task for Riya to design the pricing page, due Friday”.`)}</div>`; return }
+  if (!S.tasks.length) { w.innerHTML = `<div class="card">${empty('No tasks yet.', 'Press New task to add the first one.')}</div>`; return }
   if (ui.view === 'board') {
     w.innerHTML = `<div class="board">${ST.map(([k, n]) => { const c = v.filter(t => t.s === k); return `<div class="col" data-col="${k}"><div class="colh"><span class="st ${k}"></span>${n}<span class="ct">${c.length}</span><button class="btn ghost sm add" data-addin="${k}" aria-label="Add task to ${n}">${I('plus')}</button></div>${c.map(card).join('')}</div>` }).join('')}</div>`;
     $$('.tc').forEach(c => c.ondragstart = e => e.dataTransfer.setData('text', c.dataset.task));
@@ -896,7 +834,7 @@ function openTask(id, draft) {
 async function loadComments(t) {
   const box = $('#pcm'); if (!box) return;
   let list = []; try { list = await api('GET', `tasks/${t.id}/comments`) } catch (e) { box.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; return }
-  box.innerHTML = `<h4 style="font-size:13px;margin-bottom:10px">Comments</h4><div class="stack" style="gap:10px">${list.map(c => `<div class="cmt">${c.by_claude ? `<span class="av claudeav">${I('spark')}</span>` : av(c.author_id)}<div><b>${c.by_claude ? AI : esc(PEOPLE[c.author_id]?.name || c.name || 'Someone')}</b> · ${ago(c.created_at)}<br>${esc(c.body).replace(/\n/g, '<br>')}</div></div>`).join('')}
+  box.innerHTML = `<h4 style="font-size:13px;margin-bottom:10px">Comments</h4><div class="stack" style="gap:10px">${list.map(c => `<div class="cmt">${av(c.author_id)}<div><b>${esc(PEOPLE[c.author_id]?.name || c.name || 'Someone')}</b> · ${ago(c.created_at)}<br>${esc(c.body).replace(/\n/g, '<br>')}</div></div>`).join('')}
   <form class="cmt-in" id="cmf"><input type="text" id="cmi" placeholder="Write a comment" maxlength="5000"><button class="btn sm" type="submit">Post</button></form></div>`;
   $('#cmf').onsubmit = async e => { e.preventDefault(); const v = $('#cmi').value.trim(); if (!v) return; $('#cmi').disabled = true; try { await api('POST', `tasks/${t.id}/comments`, { body: v }); loadComments(t) } catch (er) { fail(er); $('#cmi').disabled = false } };
 }
@@ -1022,7 +960,7 @@ const docPreview = d => d.format === 'pdf' ? `PDF · ${esc(d.file_name || '')}${
 R.docs = () => `<div class="ph"><div><h1>Docs</h1><p>Guides, checklists and notes the team keeps in one place. Upload PDF, Markdown or text files, or write a new doc.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="updoc">${I('upload')}Upload files</button><button class="btn ink" id="newd">${I('plus')}New doc</button></div></div>
 <input type="file" id="docfile" accept=".pdf,.md,.markdown,.txt,application/pdf,text/markdown,text/plain" multiple hidden>
 <div class="dropz" id="dropz" hidden><b>Drop files to upload</b><span>PDF, Markdown (.md) or text (.txt), up to 4 MB each</span></div>
-${S.docs.length ? `<div class="filt"><input type="search" id="dq" placeholder="Search docs" value="${esc(ui.dq || '')}" style="max-width:320px;height:32px"></div><div class="g3" id="dgrid"></div>` : `<div class="card">${empty('No docs yet.', `Upload a PDF, Markdown or text file, start a new doc, or ask ${AI} to draft a launch checklist.`)}</div>`}`;
+${S.docs.length ? `<div class="filt"><input type="search" id="dq" placeholder="Search docs" value="${esc(ui.dq || '')}" style="max-width:320px;height:32px"></div><div class="g3" id="dgrid"></div>` : `<div class="card">${empty('No docs yet.', 'Upload a PDF, Markdown or text file, or start a new doc.')}</div>`}`;
 function drawDocs() {
   const g = $('#dgrid'); if (!g) return; const q = (ui.dq || '').toLowerCase();
   const list = S.docs.filter(d => !q || [d.title, d.category, d.body, d.file_name].some(x => (x || '').toLowerCase().includes(q)));
@@ -1045,12 +983,7 @@ A.docs = () => {
   $('#docfile').onchange = e => { uploadDocs(e.target.files); e.target.value = '' };
   const dq = $('#dq'); if (dq) dq.oninput = () => { ui.dq = dq.value; drawDocs() };
   drawDocs();
-  /* Drag files anywhere onto the Docs page. */
-  const v = $('#view'), z = $('#dropz'); let depth = 0;
-  v.ondragenter = e => { if (![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); depth++; z.hidden = false };
-  v.ondragover = e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault() };
-  v.ondragleave = () => { if (--depth <= 0) { depth = 0; z.hidden = true } };
-  v.ondrop = e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); depth = 0; z.hidden = true; uploadDocs(e.dataTransfer.files) };
+  dropOn($('#dropz'), uploadDocs);
 };
 function openDoc(d, isNew) {
   const isPdf = d.format === 'pdf', isTxt = d.format === 'txt';
@@ -1079,6 +1012,128 @@ function openDoc(d, isNew) {
   $('#ddel').onclick = async () => { if (!confirm(`Delete “${d.title}”? This can't be undone.`)) return; try { pending.delete('doc-' + d.id); await api('DELETE', 'docs/' + d.id); S.docs = S.docs.filter(x => x !== d); toast('Doc deleted'); close() } catch (e) { fail(e) } };
   show();
   $('#peek').classList.add('on'); $('#scrim').classList.add('on'); (isNew ? $('#dtt') : $('#px')).focus(); if (isNew) $('#dtt').select();
+}
+
+/* ---------- Daily docs ---------- */
+/* A shared drive kept by day: folders, written docs and uploaded files. dl.list holds everything except full doc text, which openDaily loads.
+   The folder being looked at is in the address (#daily/<id>), so Back works. */
+const dl = { close: null, list: null, at: '', q: '', who: '', hits: null, run: 0 };
+const DTYPES = '.pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.md,.zip';
+const EXT = f => (f.name.split('.').pop() || 'file').toUpperCase().slice(0, 5);
+const isImg = f => /^image\//.test(f.mime), isPdfF = f => f.mime === 'application/pdf';
+const ddir = id => dl.list?.find(x => x.id === id && x.k === 'folder');
+const dpath = id => { const p = []; for (let f = ddir(id); f && p.length < 50; f = ddir(f.p)) p.unshift(f); return p };
+const onDaily = () => /^#daily(\/|$)/.test(location.hash);
+const dayName = d => { const f = fmt(d); return ['Today', 'Yesterday', 'Tomorrow'].includes(f) ? f : new Date(d + 'T00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', ...(d.slice(0, 4) !== dd(0).slice(0, 4) && { year: 'numeric' }) }) };
+const canDel = i => i.by === ME.id || canEdit();
+R.daily = () => { const f = ddir(dl.at), path = dpath(dl.at);
+  return `${dl.at ? `<nav class="dcr" aria-label="Folders"><a href="#daily">Daily docs</a>${path.slice(0, -1).map(x => `<span>/</span><a href="#daily/${x.id}">${esc(x.n)}</a>`).join('')}${f ? `<span>/</span><b>${esc(f.n)}</b>` : ''}</nav>` : ''}
+<div class="ph"><div><h1>${dl.at ? esc(f?.n || 'Folder') : 'Daily docs'}</h1><p>${dl.at ? 'Everything the team keeps in this folder.' : 'Write down the day’s work, research or anything else, and keep the files with it.'}</p></div>
+<div class="dact"><button class="btn" type="button" id="dfold">${I('folder')}New folder</button><button class="btn" type="button" id="dup">${I('upload')}Add files</button><button class="btn ink" type="button" id="dnew">${I('plus')}New doc</button></div></div>
+<input type="file" id="dfile" accept="${DTYPES}" multiple hidden>
+<div class="dropz" id="dz" hidden><b>Drop files to add them</b><span>PDF, images, Word, Excel, PowerPoint, text or ZIP, up to 4 MB each</span></div>
+<div class="filt" style="flex-wrap:wrap"><input type="search" id="dsq" aria-label="Search daily docs" placeholder="Search all daily docs" value="${esc(dl.q)}" style="max-width:280px;height:32px"><select id="dwho" aria-label="Added by" style="width:auto;height:32px"><option value="">Everyone</option>${S.team.filter(m => m.active).map(m => `<option value="${m.id}" ${dl.who === m.id ? 'selected' : ''}>${esc(PEOPLE[m.id].name)}</option>`).join('')}</select>${f ? `<span class="dfo"><button class="btn ghost sm" type="button" id="dren">Rename folder</button>${canDel(f) ? `<button class="btn ghost sm" type="button" id="dfdel">${I('trash')}Delete folder</button>` : ''}</span>` : ''}</div>
+<div id="dlist"><p class="muted">Loading…</p></div>` };
+const dthumb = i => i.k === 'folder' ? `<span class="dth">${I('folder')}</span>` : i.k === 'note' ? `<span class="dth">${I('book')}</span>` : i.file && isImg(i.file) ? `<span class="dth"><img src="/api/files/${esc(i.file.id)}" alt="" loading="lazy"></span>` : `<span class="dth x">${i.file ? esc(EXT(i.file)) : I('file')}</span>`;
+function drow(i, where) {
+  const info = i.k === 'file' ? (i.file ? kb(i.file.size) : 'File missing') : plain(i.body).slice(0, 120) || (i.att.length ? '' : 'Nothing written yet'), path = where && dpath(i.p).map(f => f.n).join(' / ');
+  return `<button class="li" type="button" data-di="${i.id}">${dthumb(i)}<span class="t"><b>${esc(i.n)}</b><small class="dsn">${[path && 'In ' + esc(path), esc(info)].filter(Boolean).join(' · ')}</small></span>${i.att.length ? `<span class="imgn" title="Files inside">${I('file')}${i.att.length}</span>` : ''}<small class="muted hide-s">${clock(i.at)}</small>${av(i.by)}</button>`;
+}
+function drawDaily() {
+  const box = $('#dlist'); if (!box || !dl.list) return;
+  const q = dl.q.trim(), all = q ? dl.hits : dl.list.filter(x => (x.p || '') === dl.at);
+  if (!all) { box.innerHTML = '<p class="muted">Searching…</p>'; return }
+  if (dl.at && !ddir(dl.at) && !q) { box.innerHTML = `<div class="card">${empty('This folder was deleted.', '<a href="#daily">Back to Daily docs</a>')}</div>`; return }
+  const who = x => !dl.who || x.by === dl.who, folders = all.filter(x => x.k === 'folder' && who(x)).sort((a, b) => a.n.localeCompare(b.n, undefined, { numeric: true })), items = all.filter(x => x.k !== 'folder' && who(x));
+  const days = Map.groupBy ? Map.groupBy(items, x => x.d) : items.reduce((m, x) => m.set(x.d, [...(m.get(x.d) || []), x]), new Map());
+  box.innerHTML = (folders.length ? `<div class="dfs">${folders.map(f => { const n = dl.list.filter(x => x.p === f.id).length; return `<a class="card df" href="#daily/${f.id}">${dthumb(f)}<span class="t"><b>${esc(f.n)}</b><small>${n ? plural(n, 'item', 'items') : 'Empty'}</small></span></a>` }).join('')}</div>` : '')
+    + [...days].map(([d, l]) => `<h2 class="dday">${dayName(d)}</h2><div class="card">${l.map(i => drow(i, q)).join('')}</div>`).join('')
+    || `<div class="card">${q || dl.who ? empty('Nothing found.', 'Try another word, or choose Everyone.') : dl.at ? empty('This folder is empty.', 'Write a doc or add files. You can also drop files anywhere on this page.') : empty('No daily docs yet.', 'Press New doc to write about today, or make a folder for research.')}</div>`;
+  $$('[data-di]', box).forEach(b => b.onclick = () => openDaily(b.dataset.di));
+}
+async function loadDaily() {
+  const run = ++dl.run, q = dl.q.trim();
+  const [list, hits] = await Promise.all([api('GET', 'daily'), q ? api('GET', 'daily?q=' + encodeURIComponent(q)) : null]);
+  if (run !== dl.run) return false; // a newer search or change has taken over
+  dl.list = list; dl.hits = hits; return true;
+}
+/* Loads again and redraws the page, unless someone has gone elsewhere meanwhile. */
+const freshDaily = async () => { if (await loadDaily() && onDaily()) go() };
+async function addDaily(files) {
+  const at = dl.at, list = [...files]; let done = 0; if (!list.length) return;
+  for (const [n, f] of list.entries()) {
+    toast(list.length > 1 ? `Adding ${n + 1} of ${list.length}…` : `Adding ${f.name}…`);
+    try { await upload(/^image\/(png|jpeg|webp)$/.test(f.type) ? await shrinkImg(f) : f, 'daily-file', { folder: at }); done++ } catch (e) { fail(e); if (list.length > 1) await new Promise(r => setTimeout(r, 1800)) }
+  }
+  if (done) { if (done === list.length) toast(done === 1 ? 'File added' : `${done} files added`); else toast(`${done} of ${list.length} files added`); await freshDaily().catch(fail) }
+}
+A.daily = () => {
+  const drawn = dl.list; if (drawn) drawDaily();
+  if (!A.daily.fresh) loadDaily().then(ok => { if (!ok || !onDaily() || $('#dsq') === document.activeElement) return drawDaily(); A.daily.fresh = true; try { go() } finally { A.daily.fresh = false } }, e => { if ($('#dlist')) $('#dlist').innerHTML = `<div class="err-banner">${esc(e.message)}</div>` });
+  $('#dnew').onclick = async () => { const b = $('#dnew'); b.disabled = true; try { const i = await api('POST', 'daily', { kind: 'note', name: `${firstName(ME)}, ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`, parent: dl.at || null, day: dd(0) }); await openDaily(i.id, i) } catch (e) { fail(e) } b.disabled = false };
+  $('#dfold').onclick = async () => { const name = prompt('Name the folder')?.trim(); if (!name) return; try { await api('POST', 'daily', { kind: 'folder', name: name.slice(0, 160), parent: dl.at || null }); toast('Folder made'); await freshDaily() } catch (e) { fail(e) } };
+  $('#dup').onclick = () => $('#dfile').click(); $('#dfile').onchange = e => { const l = [...e.target.files]; e.target.value = ''; addDaily(l) };
+  let wait; $('#dsq').oninput = e => { dl.q = e.target.value; dl.hits = null; dl.run++; clearTimeout(wait); drawDaily(); if (dl.q.trim()) wait = setTimeout(() => loadDaily().then(drawDaily, fail), 250) };
+  $('#dwho').onchange = e => { dl.who = e.target.value; drawDaily() };
+  const f = ddir(dl.at), ren = $('#dren'), del = $('#dfdel');
+  if (ren) ren.onclick = async () => { const name = prompt('Rename the folder', f.n)?.trim(); if (!name || name === f.n) return; try { await api('PATCH', 'daily/' + f.id, { name: name.slice(0, 160) }); await freshDaily() } catch (e) { fail(e) } };
+  if (del) del.onclick = async () => {
+    const inside = id => dl.list.filter(x => x.p === id).reduce((n, x) => n + 1 + inside(x.id), 0), n = inside(f.id);
+    if (!confirm(n ? `Delete “${f.n}” and the ${plural(n, 'item', 'items')} inside it? This can't be undone.` : `Delete the folder “${f.n}”?`)) return;
+    try { await api('DELETE', 'daily/' + f.id); toast('Folder deleted'); dl.list = dl.list.filter(x => x.id !== f.id); location.hash = f.p ? 'daily/' + f.p : 'daily' } catch (e) { fail(e) } };
+  dropOn($('#dz'), addDaily);
+};
+/* Drag files anywhere onto a page. go() takes these off again when the page changes. */
+function dropOn(z, take) {
+  const v = $('#view'), has = e => [...e.dataTransfer.types].includes('Files'); let depth = 0;
+  v.ondragenter = e => { if (!has(e)) return; e.preventDefault(); depth++; z.hidden = false };
+  v.ondragover = e => { if (has(e)) e.preventDefault() };
+  v.ondragleave = e => { if (has(e) && --depth <= 0) { depth = 0; z.hidden = true } };
+  v.ondrop = e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); depth = 0; z.hidden = true; take(e.dataTransfer.files) };
+}
+/* The panel for one doc or file. fresh: a doc that was just made, which goes away again if nothing is put in it. */
+async function openDaily(id, fresh) {
+  let i = fresh; if (!i) try { i = await api('GET', 'daily/' + id) } catch (e) { fail(e); return freshDaily().catch(fail) }
+  const note = i.k === 'note', pk = $('#peek'), key = 'daily-' + i.id, first = i.n; let mode = note && !i.body.trim() ? 'edit' : 'read', ups = 0, shut = false, dirty = {};
+  const opts = (p, deep) => dl.list.filter(x => x.k === 'folder' && (x.p || '') === p).sort((a, b) => a.n.localeCompare(b.n)).map(f => `<option value="${f.id}" ${f.id === i.p ? 'selected' : ''}>${'\u2003'.repeat(deep)}${esc(f.n)}</option>${opts(f.id, deep + 1)}`).join('');
+  pk.classList.add('wide');
+  pk.innerHTML = `<div class="ph2">${note ? 'Daily doc' : 'File'}<span class="dby">·</span><span class="small dby">added by ${esc(PEOPLE[i.by]?.name || 'a former member')}</span><span style="margin-left:auto"></span>
+   ${note ? '<div class="seg" id="dmode"><button type="button" data-m="read">Read</button><button type="button" data-m="edit">Write</button></div>' : i.file ? `<a class="btn ghost sm" href="/api/files/${esc(i.file.id)}?download=1" title="Download">${I('down')}<span class="hide-s">Download</span></a>` : ''}
+   ${canDel(i) ? `<button type="button" class="btn ghost sm" id="ddel" title="Delete">${I('trash')}<span class="hide-s">Delete</span></button>` : ''}<button type="button" class="btn ghost sm" id="px" aria-label="Close">${I('x')}</button></div>
+  <div class="pb2"><label class="sr" for="dn">Name</label><textarea id="dn" class="serif" style="resize:none;font-size:26px;border:0;padding:0;min-height:0;background:transparent;line-height:1.15" rows="1" maxlength="160" placeholder="Name">${esc(i.n)}</textarea>
+  <div class="props"><label for="dday">Day</label><input type="date" id="dday" value="${i.d}"><label for="dpar">Folder</label><select id="dpar"><option value="">No folder</option>${opts('', 0)}</select></div>
+  ${note ? `<div id="dread" class="md"></div><div id="dedit"><label class="sr" for="dbody">Text</label><textarea id="dbody" class="docbody" style="min-height:260px" maxlength="200000" placeholder="What did you work on? What did you find? Write anything here.">${esc(i.body)}</textarea></div>
+  <div class="f"><span class="muted small">Files and images</span><div class="timgs" id="dimgs"></div><div id="datt" class="iatt"></div><input type="file" id="dinf" accept="${DTYPES}" multiple hidden></div><p class="muted small">Paste a screenshot or drop files here. Changes save as you type.</p>`
+    : !i.file ? '<p class="muted">The file is missing.</p>' : isImg(i.file) ? `<button type="button" class="dbig" id="dbig" aria-label="Open full size"><img src="/api/files/${esc(i.file.id)}" alt="${esc(i.n)}"></button>`
+    : isPdfF(i.file) ? `<div class="pdfbox dpdf"><iframe src="/api/files/${esc(i.file.id)}" title="${esc(i.n)}"></iframe></div><p class="small muted">PDF not showing? <a href="/api/files/${esc(i.file.id)}" target="_blank" rel="noopener">Open it in a new tab</a>.</p>`
+    : `<div class="li iat"><span class="dth x">${esc(EXT(i.file))}</span><span class="t"><b>${esc(i.file.name)}</b><small>${kb(i.file.size)}</small></span><a class="btn sm" href="/api/files/${esc(i.file.id)}?download=1">Download</a></div><p class="muted small">This kind of file opens in its own app. Download it to read it.</p>`}</div>`;
+  const save = (part, ms = 700) => { Object.assign(dirty, part); later(key, async () => { const send = dirty; dirty = {}; try { await api('PATCH', 'daily/' + i.id, send) } catch (e) { dirty = { ...send, ...dirty }; throw e } }, ms) };
+  const show = () => { if (!note) return; $$('#dmode button').forEach(b => b.classList.toggle('on', b.dataset.m === mode)); $('#dread').hidden = mode !== 'read'; $('#dedit').hidden = mode !== 'edit'; if (mode === 'read') $('#dread').innerHTML = i.body.trim() ? mdRender(i.body) : '<p class="muted">Nothing written yet. Press Write to start.</p>' };
+  const drawAtt = () => { if (!note || shut) return; const im = i.att.filter(isImg), rest = i.att.filter(a => !isImg(a)), x = a => `data-dx="${a.id}" aria-label="Remove ${esc(a.name)}"`;
+    $('#dimgs').innerHTML = im.map((a, n) => `<div class="timg"><button type="button" class="tv" data-dv="${n}" aria-label="Open ${esc(a.name)}"><img src="/api/files/${esc(a.id)}" alt="" loading="lazy"></button><button type="button" class="tx" ${x(a)}>${I('x')}</button></div>`).join('') + '<div class="timg up"><span>Adding…</span></div>'.repeat(ups);
+    $('#datt').innerHTML = rest.map(a => `<div class="li iat"><span class="dth x">${esc(EXT(a))}</span><span class="t"><a href="/api/files/${esc(a.id)}${isPdfF(a) ? '' : '?download=1'}" ${isPdfF(a) ? 'target="_blank" rel="noopener"' : ''}>${esc(a.name)}</a><small>${kb(a.size)}</small></span><button type="button" class="btn ghost sm" ${x(a)}>${I('x')}</button></div>`).join('') + `<button type="button" class="btn sm" id="dadd">${I('upload')}Add file or image</button>`;
+    $('#dadd').onclick = () => $('#dinf').click();
+    $$('[data-dv]', pk).forEach(b => b.onclick = () => viewImg(im.map(a => a.id), +b.dataset.dv));
+    $$('[data-dx]', pk).forEach(b => b.onclick = () => { const a = i.att.find(z => z.id === b.dataset.dx); if (!confirm(`Remove “${a.name}”? This deletes the file.`)) return; i.att = i.att.filter(z => z !== a); drawAtt(); save({ att: i.att.map(z => z.id) }, 10) });
+  };
+  const jobs = new Set(), take = files => { const room = 20 - i.att.length - ups, list = [...files].slice(0, Math.max(0, room)); if (files.length > list.length) toast('A doc can have up to 20 files');
+    list.forEach(f => { ups++; const job = (async () => { try { const r = await upload(/^image\/(png|jpeg|webp)$/.test(f.type) ? await shrinkImg(f) : f, 'daily-att'); i.att = [...i.att, r]; save({ att: i.att.map(z => z.id) }, 10) } catch (e) { fail(e) } finally { ups--; jobs.delete(job); drawAtt() } })(); jobs.add(job) }); drawAtt() };
+  const close = async () => {
+    if (shut) return; shut = true; pk.onpaste = pk.ondragover = pk.ondrop = null; pk.classList.remove('on', 'wide'); $('#scrim').classList.remove('on');
+    if (jobs.size) toast('Finishing the upload…'); await Promise.all([...jobs]); await flush(key);
+    try { if (fresh && !i.body.trim() && !i.att.length && i.n === first) await api('DELETE', 'daily/' + i.id); await freshDaily() } catch (e) { fail(e) }
+  };
+  $('#px').onclick = close; $('#scrim').onclick = close; dl.close = close;
+  $('#dn').oninput = e => { i.n = e.target.value.replace(/\n/g, ' '); if (i.n.trim()) save({ name: i.n.trim() }) }; $('#dn').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#dbody')?.focus() } };
+  $('#dday').onchange = e => { if (e.target.value) save({ day: i.d = e.target.value }, 10) }; $('#dpar').onchange = e => save({ parent: i.p = e.target.value || null }, 10);
+  const del = $('#ddel'); if (del) del.onclick = async () => { if (!confirm(`Delete “${i.n}”${i.att.length ? ' and the files in it' : ''}? This can't be undone.`)) return; clearTimeout(pending.get(key)?.t); pending.delete(key); try { await api('DELETE', 'daily/' + i.id); shut = true; pk.onpaste = pk.ondragover = pk.ondrop = null; pk.classList.remove('on', 'wide'); $('#scrim').classList.remove('on'); toast('Deleted'); await freshDaily() } catch (e) { fail(e) } };
+  if (note) {
+    $$('#dmode button').forEach(b => b.onclick = () => { mode = b.dataset.m; show(); if (mode === 'edit') $('#dbody').focus() });
+    $('#dbody').oninput = e => save({ body: i.body = e.target.value }); $('#dinf').onchange = e => { const l = [...e.target.files]; e.target.value = ''; take(l) };
+    pk.onpaste = e => { const l = [...(e.clipboardData?.files || [])]; if (l.length) { e.preventDefault(); take(l) } };
+    pk.ondragover = e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault() }; pk.ondrop = e => { if (e.dataTransfer?.files?.length) { e.preventDefault(); take([...e.dataTransfer.files]) } };
+  } else { const b = $('#dbig'); if (b) b.onclick = () => viewImg([i.file.id], 0) }
+  show(); drawAtt(); pk.classList.add('on'); $('#scrim').classList.add('on'); (fresh ? $('#dbody') : $('#px')).focus();
 }
 
 /* ---------- Ideas ---------- */
@@ -1318,48 +1373,8 @@ function openMoney(e, kind) {
 R.team = () => `<div class="ph"><div><h1>Team</h1><p>Who's working on what right now.</p></div><a class="btn" href="#settings" data-acc>${isAdmin() ? 'Manage access' : 'See access'}</a></div>
 <div class="g2">${S.team.filter(m => m.active).map(m => { const p = PEOPLE[m.id], ts = S.tasks.filter(t => t.a === m.id && t.s !== 'done'), ck = S.checkins.find(c => c.member_id === m.id); return `<div class="card pj"><div style="display:flex;align-items:center;gap:12px"><span class="av lg" style="background:${p.color}">${esc(p.ini)}</span><span><b style="font-weight:500">${esc(p.name)}</b><br><span class="muted small">${esc([p.title, m.role[0].toUpperCase() + m.role.slice(1)].filter(Boolean).join(' · '))} · ${esc(m.email)}</span></span><span class="chip ${ts.length > 5 ? 'warn' : ''}" style="margin-left:auto">${ts.length} open</span></div>${ck ? `<p class="small"><span class="muted">Today:</span> ${esc(ck.body)}</p>` : ''}${ts.slice(0, 3).map(t => `<button class="li" type="button" data-task="${t.id}" style="padding:8px 0"><span class="st ${t.s}"></span><span class="t"><b>${esc(t.t)}</b></span><span class="due">${fmt(t.d)}</span></button>`).join('') || '<p class="muted small">No open tasks.</p>'}</div>` }).join('')}</div>`;
 
-/* ---------- Assistant (Claude or Gemini, set on the server) ---------- */
-const cm = $('#cm'); const chat = [];
-const SUG = ["What's pending today?", 'Add a task for me: review the privacy policy, due Friday', 'How is the website doing this week?', 'Draft a launch checklist doc for ZeroLeak'];
-function bubble(who, html) { const m = document.createElement('div'); m.className = 'm ' + who; m.innerHTML = (who === 'a' ? `<span class="av claudeav">${I('spark')}</span>` : '') + `<div class="bub">${html}</div>`; cm.appendChild(m); cm.scrollTop = cm.scrollHeight; return m }
-function sugg(list) { $('#sugg').innerHTML = list.map(s => `<button type="button">${esc(s)}</button>`).join(''); $$('#sugg button').forEach(b => b.onclick = () => ask(b.textContent)) }
-function openClaude() { $('#app').classList.add('cl'); if (!cm.children.length) { bubble('a', `Hi ${esc(firstName(ME))}. I can create and update tasks, edit website drafts, write docs, check analytics and draft replies. Publishing and sending stay with you. What do you need?`); sugg(SUG) } setTimeout(() => $('#cq').focus(), 50) }
-/* Claude's answers: escaped first, then a little formatting. */
-function md(s) {
-  const inline = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\bTB-(\d+)\b/g, '<a data-task="$1">TB-$1</a>').replace(/\[([^\]]+)\]\((#[a-z-]+)\)/g, '<a href="$2">$1</a>');
-  const out = []; let list = null;
-  for (const line of String(s).split('\n')) {
-    const li = line.match(/^\s*[-*•]\s+(.*)/) || line.match(/^\s*\d+[.)]\s+(.*)/);
-    if (li) { (list ??= []).push(`<li>${inline(li[1])}</li>`); continue }
-    if (list) { out.push(`<ul>${list.join('')}</ul>`); list = null }
-    if (line.trim()) out.push(`<p>${inline(line.replace(/^#+\s*/, ''))}</p>`);
-  }
-  if (list) out.push(`<ul>${list.join('')}</ul>`);
-  return out.join('');
-}
-let asking = false;
-async function ask(q) {
-  q = q.trim(); if (!q || asking) return; asking = true;
-  bubble('u', esc(q)); $('#sugg').innerHTML = ''; chat.push({ role: 'user', content: q });
-  const t = bubble('a', '<span class="typing"><i></i><i></i><i></i></span>');
-  try {
-    const r = await fetch('/api/claude', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: chat.slice(-20) }) });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.error || `${AI} could not answer. Try again.`);
-    chat.push({ role: 'assistant', content: data.text });
-    t.querySelector('.bub').innerHTML = md(data.text) + (data.changed?.length ? `<div class="done">${I('check')}Saved to the workspace</div>` : '');
-    if (data.changed?.length) { Object.keys(AN).forEach(k => delete AN[k]); await refresh(!$('#peek').classList.contains('on')) }
-  } catch (e) { chat.pop(); t.querySelector('.bub').innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>` }
-  finally { asking = false; cm.scrollTop = cm.scrollHeight }
-}
-$$('[data-claude]').forEach(b => b.onclick = openClaude); $('#cpx').onclick = () => $('#app').classList.remove('cl');
-document.addEventListener('click', e => { const b = e.target.closest('[data-ask]'); if (b) { openClaude(); ask(b.dataset.ask) } });
-$$('[data-cmd]').forEach(b => b.onclick = openClaude);
-addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openClaude() } });
-$('#cf').onsubmit = e => { e.preventDefault(); const v = $('#cq').value; $('#cq').value = ''; ask(v) };
-$('#cq').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#cf').requestSubmit() } });
-
 /* ---------- shell ---------- */
+$('#topnew').onclick = () => newTask('todo');
 $('#tmore').onclick = () => menu(!$('#app').classList.contains('nav'));
 // A tap outside the open menu, or Escape, closes it.
 document.addEventListener('click', e => { if ($('#app').classList.contains('nav') && !e.target.closest('#sb,#tmore')) { e.preventDefault(); e.stopPropagation(); menu(false) } }, true);
@@ -1368,7 +1383,7 @@ $('#zlink').addEventListener('click', () => menu(false)); // other apps open in 
 $('#getapp').onclick = () => { if (inst.event) return installApp(); hold('tb-app-later', false); if (location.hash === '#home') go(); else location.hash = 'home' };
 $('#sb').addEventListener('click', e => { if (e.target.closest('a,button')) menu(false) });
 $('#signout').onclick = async () => { try { await pushOff().catch(e => console.error(e)); await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }) } finally { location.assign('/sign-in') } };
-addEventListener('hashchange', () => { if (S) go() });
+addEventListener('hashchange', () => { dl.close?.(); dl.close = null; if (S) go() }); // Back also closes an open daily doc
 $('#view').innerHTML = '<p class="muted">Loading your workspace…</p>';
 refresh().then(() => { if (!onChat()) chatCheck(); return initPush() }, e => { $('#view').innerHTML = `<div class="err-banner">${esc(e.message)}</div><button class="btn" onclick="location.reload()">Try again</button>` });
 })();

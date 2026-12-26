@@ -88,8 +88,7 @@ export async function logActivity(
   entity: string,
   entityId: string | number | null,
   detail: Record<string, unknown> | null = null,
-  byClaude = false,
 ) {
-  await sql`insert into public.activity_log (actor_id, by_claude, action, entity, entity_id, detail)
-    values (${actorId}, ${byClaude}, ${action}, ${entity}, ${entityId === null ? null : String(entityId)}, ${detail ? JSON.stringify(detail) : null})`;
+  await sql`insert into public.activity_log (actor_id, action, entity, entity_id, detail)
+    values (${actorId}, ${action}, ${entity}, ${entityId === null ? null : String(entityId)}, ${detail ? JSON.stringify(detail) : null})`;
 }
