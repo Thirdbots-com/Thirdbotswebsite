@@ -33,7 +33,10 @@ const routes: RouteDef[] = [
 
   ['PUT', 'settings', 'editor', ({ me, body }) => D.saveSettings(me, body)],
 
+  ['POST', 'leads', 'member', ({ me, body }) => D.createLead(me, body)],
+  ['POST', 'leads/import', 'member', ({ me, body }) => D.importLeads(me, body)],
   ['PATCH', 'leads/:id', 'member', ({ me, body, params }) => D.updateLead(me, params[0], body)],
+  ['DELETE', 'leads/:id', 'member', ({ me, params }) => D.deleteLead(me, params[0])],
 
   ['POST', 'team', 'admin', ({ me, body }) => D.inviteMember(me, body)],
   ['PATCH', 'team/:id', 'member', ({ me, body, params }) => D.updateMember(me, params[0], body)],

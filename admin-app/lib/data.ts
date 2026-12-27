@@ -251,18 +251,99 @@ export async function getPublishedSite() {
 const LEAD_STATUS: Record<string, string> = { New: 'new', Contacted: 'contacted', 'Proposal sent': 'proposal_sent', Won: 'won', Lost: 'lost' };
 const LEAD_STATUS_OUT = Object.fromEntries(Object.entries(LEAD_STATUS).map(([k, v]) => [v, k]));
 
+/** The most sales leads the panel holds. They all load with the page, so this keeps it quick. */
+const MAX_SALES_LEADS = 5000;
+const leadOut = (l: Record<string, any>) => ({
+  id: l.id as string, src: l.source as string, n: l.name as string, c: (l.company as string) ?? '', e: (l.email as string) ?? '', ph: (l.phone as string) ?? '',
+  t: (l.business_type as string) ?? '', ci: (l.city as string) ?? '', s: (l.service as string) ?? '', w: (l.timing as string) ?? '', st: LEAD_STATUS_OUT[l.status], d: day(l.created_at),
+  m: (l.message as string) ?? '', notes: (l.notes as string) ?? '', owner: (l.owner_id as string) ?? '', by: (l.created_by as string) ?? '',
+});
+
+/** The newest 500 website leads, and every sales lead. */
 export async function listLeads() {
-  const rows = await sql`select * from public.leads order by created_at desc limit 500`;
-  return rows.map((l) => ({ id: l.id, n: l.name, c: l.company ?? '', e: l.email, s: l.service ?? '', w: l.timing ?? '', st: LEAD_STATUS_OUT[l.status], d: day(l.created_at), m: l.message ?? '', notes: l.notes ?? '', owner: l.owner_id ?? '' }));
+  const rows = await sql`(select * from public.leads where source = 'website' order by created_at desc limit 500)
+    union all (select * from public.leads where source <> 'website' order by created_at desc limit ${MAX_SALES_LEADS})`;
+  return rows.map(leadOut);
 }
 
-export async function updateLead(me: Member, id: string, raw: { st?: string; notes?: string; owner?: string }) {
-  const v = z.object({ st: z.enum(Object.keys(LEAD_STATUS) as [string, ...string[]]), notes: z.string().max(5000), owner: uuidOrEmpty }).partial().parse(raw);
-  const [r] = await sql`update public.leads set status = coalesce(${v.st ? LEAD_STATUS[v.st] : null}, status), notes = coalesce(${v.notes ?? null}, notes),
-      owner_id = case when ${v.owner === undefined} then owner_id else ${v.owner || null}::uuid end
-    where id = ${id} returning name, status`;
+const line = (max: number) => z.string().trim().max(max);
+const LeadInput = z.object({
+  c: line(200), n: line(200), t: line(60), ph: line(200), e: line(200), ci: line(200), notes: line(5000), owner: uuidOrEmpty,
+  st: z.enum(Object.keys(LEAD_STATUS) as [string, ...string[]]),
+}).partial();
+
+/** What makes two sales leads the same: phone, email, or the same name in the same city. The Leads page uses the same rule. */
+const leadKeys = (l: { ph?: string; e?: string; c?: string; ci?: string }) => {
+  const d = (l.ph ?? '').replace(/\D/g, '');
+  return [d.length > 6 ? 'p' + d.slice(-10) : '', l.e ? 'e' + l.e.toLowerCase() : '', l.c ? 'c' + `${l.c}|${l.ci ?? ''}`.toLowerCase().replace(/\s+/g, ' ') : ''].filter(Boolean);
+};
+
+async function checkOwner(id?: string) {
+  if (id && !(await sql`select 1 from public.team_members where id = ${id}`).length) throw new HttpError(400, 'Choose someone on the team.');
+}
+
+async function insertLeads(me: Member, source: 'manual' | 'import', list: z.infer<typeof LeadInput>[]) {
+  const rows = list.map((l) => ({ name: l.n || '', company: l.c || null, email: l.e || null, phone: l.ph || null, business_type: l.t || 'Other', city: l.ci || null, notes: l.notes || null, status: LEAD_STATUS[l.st ?? 'New'], owner_id: l.owner || null }));
+  const out = await sql`insert into public.leads (source, created_by, name, company, email, phone, business_type, city, notes, status, owner_id)
+    select ${source}, ${me.id}::uuid, r.name, r.company, r.email, r.phone, r.business_type, r.city, r.notes, r.status, r.owner_id
+    from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as r(name text, company text, email text, phone text, business_type text, city text, notes text, status text, owner_id uuid)
+    where (select count(*) from public.leads where source <> 'website') + ${rows.length}::int <= ${MAX_SALES_LEADS}::int
+    returning *`;
+  if (!out.length) throw new HttpError(400, `The panel holds up to ${MAX_SALES_LEADS} sales leads. Delete some old ones first.`);
+  return out.map(leadOut);
+}
+
+export async function createLead(me: Member, raw: unknown) {
+  const v = LeadInput.parse(raw ?? {});
+  if (!v.c && !v.n) throw new HttpError(400, 'Enter the business name.');
+  await checkOwner(v.owner);
+  const [l] = await insertLeads(me, 'manual', [v]);
+  await logActivity(me.id, 'added', 'lead', l.id, { name: l.c || l.n });
+  return l;
+}
+
+/** Leads from an Excel file, already read and sorted in the browser. Ones the team has are left out. */
+export async function importLeads(me: Member, raw: unknown) {
+  const { rows } = z.object({ rows: z.array(LeadInput.omit({ owner: true })).min(1, 'There are no leads to add.').max(MAX_SALES_LEADS) }).parse(raw ?? {});
+  const seen = new Set((await sql`select phone as ph, email as e, company as c, city as ci from public.leads where source <> 'website'`).flatMap((l) => leadKeys({ ph: l.ph ?? '', e: l.e ?? '', c: l.c ?? '', ci: l.ci ?? '' })));
+  const fresh = rows.filter((l) => {
+    if (!l.c && !l.n) return false;
+    const k = leadKeys(l);
+    if (k.some((x) => seen.has(x))) return false;
+    k.forEach((x) => seen.add(x));
+    return true;
+  });
+  if (!fresh.length) throw new HttpError(400, 'These leads are already in the panel.');
+  const out = await insertLeads(me, 'import', fresh);
+  await logActivity(me.id, 'imported', 'leads', null, { name: `${out.length} from Excel` });
+  return out;
+}
+
+const findLead = async (id: string) => {
+  const [l] = z.string().uuid().safeParse(id).success ? await sql`select * from public.leads where id = ${id}` : [];
+  if (!l) throw new HttpError(404, 'Lead not found.');
+  return leadOut(l);
+};
+
+export async function updateLead(me: Member, id: string, raw: unknown) {
+  const cur = await findLead(id), v = LeadInput.parse(raw ?? {}), x = { ...cur, ...v };
+  if (!x.c && !x.n) throw new HttpError(400, 'Enter the business name.');
+  if (v.owner !== cur.owner) await checkOwner(v.owner);
+  const [r] = await sql`update public.leads set name = ${x.n}, company = ${x.c || null}, email = ${x.e || null}, phone = ${x.ph || null}, business_type = ${x.t || (cur.src === 'website' ? null : 'Other')},
+      city = ${x.ci || null}, notes = ${x.notes || null}, status = ${LEAD_STATUS[x.st]}, owner_id = ${x.owner || null}
+    where id = ${id} returning *`;
   if (!r) throw new HttpError(404, 'Lead not found.');
-  await logActivity(me.id, 'updated', 'lead', id, { name: r.name, status: v.st });
+  await logActivity(me.id, 'updated', 'lead', id, { name: x.c || x.n, status: v.st });
+  return leadOut(r);
+}
+
+/** Sales leads only: what people sent from the website is kept. */
+export async function deleteLead(me: Member, id: string) {
+  const cur = await findLead(id);
+  if (cur.src === 'website') throw new HttpError(403, 'Website leads are kept. Mark it Rejected instead.');
+  if (cur.by !== me.id && !canAct(me, 'editor')) throw new HttpError(403, 'Only the person who added this lead, or an editor or admin, can delete it.');
+  await sql`delete from public.leads where id = ${id}`;
+  await logActivity(me.id, 'deleted', 'lead', id, { name: cur.c || cur.n });
 }
 
 export const PublicLeadInput = z.object({

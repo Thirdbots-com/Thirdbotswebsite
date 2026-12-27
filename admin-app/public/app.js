@@ -695,7 +695,7 @@ function drawLeads() {
     box.innerHTML = [...g].sort((a, b) => (a[0] === 'Other') - (b[0] === 'Other') || a[0].localeCompare(b[0])).map(([t, l]) => `<section class="card lg"><div class="hd"><h3>${esc(t)}</h3><span class="muted small">${plural(l.length, 'business', 'businesses')}${l.some(x => x.st === 'Won') ? ` · ${plural(l.filter(x => x.st === 'Won').length, 'deal', 'deals')} done` : ''}</span></div>${l.sort((a, b) => (a.c || a.n).localeCompare(b.c || b.n)).map(lrow).join('')}</section>`).join('') }
   $$('[data-lo]', box).forEach(b => b.onclick = () => openLead(b.dataset.lo));
   $$('[data-lst]', box).forEach(s => s.onchange = async () => { const l = S.leads.find(x => x.id === s.dataset.lst), was = l.st; l.st = s.value; drawLeads(); counts();
-    try { await api('PATCH', 'leads/' + l.id, { st: l.st }); toast(`${l.c || l.n}: ${LSN[l.st]}`) } catch (e) { l.st = was; drawLeads(); counts(); fail(e) } });
+    try { await api('PATCH', 'leads/' + l.id, { st: s.value }); toast(`${l.c || l.n}: ${LSN[l.st]}`) } catch (e) { l.st = was; drawLeads(); counts(); fail(e) } });
 }
 A.leads = () => { drawLeads(); $$('[data-lt]').forEach(b => b.onclick = () => { lu.tab = b.dataset.lt; lu.st = ''; go() }); $('#lq').oninput = e => { lu.q = e.target.value; drawLeads() };
   $('#ladd').onclick = () => openLead(); $('#limp').onclick = () => $('#lfile').click(); $('#lfile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) openImport(f) } };
@@ -705,7 +705,7 @@ function openLead(id) {
   const l = id ? S.leads.find(x => x.id === id) : { n: '', c: '', e: '', ph: '', t: '', ci: '', st: 'New', notes: '', owner: ME.id, src: 'manual' }, web = webLead(l), pk = $('#peek');
   const f = (k, label, type = 'text', more = '') => `<label class="f">${label}<input type="${type}" data-l="${k}" value="${esc(l[k] || '')}" maxlength="200" ${more}></label>`;
   pk.classList.remove('wide'); pk.onpaste = pk.ondragover = pk.ondrop = null;
-  pk.innerHTML = `<div class="ph2">${id ? (web ? 'Website lead' : 'Sales lead') : 'New sales lead'}<span style="margin-left:auto"></span>${id && !web ? `<button type="button" class="btn ghost sm" id="ldel">${I('trash')}Delete</button>` : ''}<button type="button" class="btn ghost sm" id="px" aria-label="Close">${I('x')}</button></div>
+  pk.innerHTML = `<div class="ph2">${id ? (web ? 'Website lead' : 'Sales lead') : 'New sales lead'}<span style="margin-left:auto"></span>${id && !web && canDel(l) ? `<button type="button" class="btn ghost sm" id="ldel">${I('trash')}Delete</button>` : ''}<button type="button" class="btn ghost sm" id="px" aria-label="Close">${I('x')}</button></div>
   <form class="pb2" id="lform">${f('c', 'Business name')}${web ? '' : `<label class="f">Type of business<input type="text" data-l="t" list="ltypes" value="${esc(l.t || '')}" maxlength="60" placeholder="Leave empty and we’ll sort it by the name"></label><datalist id="ltypes">${btypes().map(t => `<option value="${esc(t)}">`).join('')}</datalist>`}
   <label class="f">Status<select data-l="st">${Object.entries(LSN).map(([k, n]) => `<option value="${k}" ${k === l.st ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
   ${f('n', 'Contact person')}<div class="r2">${f('ph', 'Phone', 'tel')}${f('e', 'Email', 'email')}</div>${f('ci', 'City')}
@@ -719,8 +719,8 @@ function openLead(id) {
   $('#lform').onsubmit = async e => { e.preventDefault(); const v = val(); if (!v.c && !v.n) return toast('Enter the business name'); if (!web && !v.t) v.t = guessType(v.c || v.n);
     const same = !id && S.leads.find(x => !webLead(x) && lkeys(x).some(k => lkeys(v).includes(k))); if (same && !confirm(`${same.c || same.n} is already in your leads. Add it anyway?`)) return;
     const b = $('#lok'); b.disabled = true;
-    try { if (id) { await api('PATCH', 'leads/' + id, v); Object.assign(l, v) } else { S.leads.unshift(await api('POST', 'leads', v)); lu.tab = 'sales'; lu.st = '' } shutPeek(); toast(id ? 'Changes saved' : 'Lead added'); go(); counts() } catch (er) { b.disabled = false; fail(er) } };
-  if ($('#ldel')) $('#ldel').onclick = async () => { if (!confirm(`Delete ${l.c || l.n}? This can't be undone.`)) return; try { await api('DELETE', 'leads/' + id); S.leads = S.leads.filter(x => x !== l); shutPeek(); toast('Lead deleted'); go(); counts() } catch (e) { fail(e) } };
+    try { if (id) { const was = JSON.parse(start), ch = Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== was[k])), now = await api('PATCH', 'leads/' + id, ch); Object.assign(S.leads.find(x => x.id === id) || {}, now) } else { S.leads.unshift(await api('POST', 'leads', v)); lu.tab = 'sales'; lu.st = '' } shutPeek(); toast(id ? 'Changes saved' : 'Lead added'); go(); counts() } catch (er) { b.disabled = false; fail(er) } };
+  if ($('#ldel')) $('#ldel').onclick = async () => { if (!confirm(`Delete ${l.c || l.n}? This can't be undone.`)) return; try { await api('DELETE', 'leads/' + id); S.leads = S.leads.filter(x => x.id !== id); shutPeek(); toast('Lead deleted'); go(); counts() } catch (e) { fail(e) } };
   pk.classList.add('on'); $('#scrim').classList.add('on'); (id ? $('#px') : $('[data-l=c]', pk)).focus();
 }
 /* What makes two leads the same: phone, email, or the same name in the same city. */
@@ -773,7 +773,7 @@ async function openImport(file) {
     $('#px').onclick = $('#lno').onclick = $('#scrim').onclick = shutPeek;
     $$('[data-lm]', pk).forEach(s => s.onchange = () => { const y = $('.pb2', pk).scrollTop; if (s.value === '') delete map[s.dataset.lm]; else map[s.dataset.lm] = +s.value; draw(); $('.pb2', pk).scrollTop = y });
     if ($('#lsh')) $('#lsh').onchange = e => { si = +e.target.value; detect(); draw() };
-    $('#lgo').onclick = async () => { const b = $('#lgo'); b.disabled = true; b.textContent = 'Adding…'; try { const r = await api('POST', 'leads/import', { rows: ready }); S.leads = [...r, ...S.leads]; Object.assign(lu, { tab: 'sales', st: '', q: '' }); shutPeek(); go(); counts(); toast(`${plural(r.length, 'lead', 'leads')} added`) } catch (e) { draw(); fail(e) } } };
+    $('#lgo').onclick = async () => { const b = $('#lgo'); b.disabled = true; b.textContent = 'Adding…'; try { if (new Blob([JSON.stringify(ready)]).size > 4e6) throw new Error('This list is too big to add in one go. Split it into two files.'); const r = await api('POST', 'leads/import', { rows: ready }); S.leads = [...r, ...S.leads]; Object.assign(lu, { tab: 'sales', st: '', q: '' }); shutPeek(); go(); counts(); toast(`${plural(r.length, 'lead', 'leads')} added`) } catch (e) { draw(); fail(e) } } };
   pk.onpaste = pk.ondragover = pk.ondrop = null; pk.classList.add('wide'); detect(); draw(); pk.classList.add('on'); $('#scrim').classList.add('on'); $('#px').focus();
 }
 
