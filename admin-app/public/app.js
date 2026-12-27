@@ -83,7 +83,7 @@ function menu(open) { $('#app').classList.toggle('nav', open); $('#tmore').setAt
 function counts() {
   if (!S) return;
   $('#taskct').textContent = S.tasks.filter(t => t.s !== 'done' && t.a === ME.id).length || '';
-  $('#leadct').textContent = S.leads.filter(l => l.st === 'New').length || '';
+  $('#leadct').textContent = S.leads.filter(l => webLead(l) && l.st === 'New').length || '';
   $('#chatct').textContent = tc.unread || ''; $('#chattab').textContent = tc.unread ? Math.min(tc.unread, 99) : ''; document.title = (tc.unread ? `(${tc.unread}) ` : '') + pageTitle;
   const cs = $('#qchat'); if (cs) cs.textContent = tc.unread ? `${plural(tc.unread, 'new message', 'new messages')}${PEOPLE[tc.by] ? ', latest from ' + PEOPLE[tc.by].name : ''}` : 'Talk with the team and share updates';
   const news = S.inbox.some(n => !n.read_at); $$('.dotn').forEach(d => { d.style.display = news ? '' : 'none' });
@@ -564,7 +564,7 @@ A.chat = () => {
 /* ---------- My day ---------- */
 R.home = () => {
   const open = S.tasks.filter(t => t.s !== 'done');
-  const mine = open.filter(t => t.a === ME.id), due = open.filter(t => t.d && t.d <= dd(0)), rev = open.filter(t => t.s === 'review'), nl = S.leads.filter(l => l.st === 'New');
+  const mine = open.filter(t => t.a === ME.id), due = open.filter(t => t.d && t.d <= dd(0)), rev = open.filter(t => t.s === 'review'), nl = S.leads.filter(l => webLead(l) && l.st === 'New');
   const h = new Date().getHours(), greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   const myCk = S.checkins.find(c => c.member_id === ME.id);
   const others = S.team.filter(m => m.active && m.id !== ME.id);
@@ -662,11 +662,120 @@ addEventListener('resize', () => { if (location.hash === '#analytics' && AN[ui.r
 const roNote = what => `<div class="err-banner" style="background:var(--infob);color:var(--info)">You can view ${what}. Editing needs the editor or admin role.</div>`;
 
 /* ---------- Leads ---------- */
-const LST = { New: 'info', Contacted: '', 'Proposal sent': 'warn', Won: 'ok', Lost: 'bad' };
-R.leads = () => `<div class="ph"><div><h1>Leads</h1><p>Every brief sent from the website's contact form lands here.</p></div></div>
-<div class="card" style="overflow-x:auto">${S.leads.length ? `<table style="min-width:720px"><thead><tr><th>Name</th><th>Wants</th><th>When</th><th>Status</th><th class="n">Received</th></tr></thead><tbody>
-${S.leads.map((l, i) => `<tr><td><b style="font-weight:500">${esc(l.n)}</b>${l.c ? ' · ' + esc(l.c) : ''}<br><a class="small" href="mailto:${esc(l.e)}">${esc(l.e)}</a><br><span class="muted small">${esc(l.m)}</span></td><td>${esc(l.s)}</td><td class="muted">${esc(l.w)}</td><td><select data-lead="${i}" style="height:30px;width:auto">${Object.keys(LST).map(s => `<option ${s === l.st ? 'selected' : ''}>${s}</option>`).join('')}</select></td><td class="n muted">${fmt(l.d)}</td></tr>`).join('')}</tbody></table>` : empty('No leads yet.', 'Briefs from the contact form on thirdbots.com will appear here once the form is connected.')}</div>`;
-A.leads = () => $$('[data-lead]').forEach(s => s.onchange = async () => { const l = S.leads[s.dataset.lead], before = l.st; l.st = s.value; counts(); try { await api('PATCH', 'leads/' + l.id, { st: l.st }); toast('Lead updated') } catch (e) { l.st = before; s.value = before; counts(); fail(e) } });
+/* Two lists: leads from the website's contact form, and sales leads the team adds by hand or from an Excel file.
+   st keeps the database's words (New, Won, Lost); LSN is what people read. */
+const LST = { New: 'info', Contacted: 'warn', 'Proposal sent': 'warn', Won: 'ok', Lost: 'bad' };
+const LSN = { New: 'Not contacted', Contacted: 'Contacted', 'Proposal sent': 'Proposal sent', Won: 'Deal done', Lost: 'Rejected' };
+const webLead = l => !l.src || l.src === 'website';
+const lu = { tab: 'sales', st: '', q: '' };
+/* What kind of business a name sounds like, for sheets that don't say. */
+const BTYPES = [['Clinic and health', /\b(clinics?|hospitals?|dental|dentists?|doctors?|dr|physio\w*|pharma\w*|medicals?|health\w*|labs?|diagnostics?|eye|skin)\b/i], ['Restaurant and food', /\b(restaurants?|caf[eé]s?|kitchen|foods?|bakery|bakers|dhaba|pizza|sweets|catering|bistro)\b/i], ['Hotel and travel', /\b(hotels?|resorts?|travels?|tours?|holidays?|lodge)\b/i], ['Salon and beauty', /\b(salons?|beauty|spa|parlou?r|makeup|hair)\b/i], ['Gym and fitness', /\b(gyms?|fitness|yoga|crossfit)\b/i], ['Real estate', /\b(real ?estate|realty|realtors?|builders?|properties|property|developers?|constructions?|infra)\b/i], ['Education', /\b(schools?|academy|classes|coaching|institutes?|college|tuitions?|education)\b/i], ['Shop and retail', /\b(stores?|shops?|mart|traders?|boutique|jewell?ers?|electronics|furniture|fashion|supermarket)\b/i], ['Auto', /\b(motors?|cars?|garage|auto\w*|tyres?|bikes?)\b/i], ['Professional services', /\b(law|legal|advocates?|consult\w*|associates|accountants?|insurance|finance)\b/i]];
+const guessType = s => BTYPES.find(([, re]) => re.test(s))?.[0] || 'Other';
+const btypes = () => [...new Set([...S.leads.filter(l => !webLead(l)).map(l => l.t), ...BTYPES.map(b => b[0]), 'Other'].filter(Boolean))];
+const digits = p => String(p || '').replace(/\D/g, '');
+const waNo = p => { const d = digits(p).replace(/^0+/, ''); return d.length === 10 ? '91' + d : d };
+const stSel = l => `<select class="lsel ${LST[l.st]}" data-lst="${l.id}" aria-label="Status of ${esc(l.c || l.n)}">${Object.keys(LSN).map(s => `<option value="${s}" ${s === l.st ? 'selected' : ''}>${LSN[s]}</option>`).join('')}</select>`;
+const lrow = l => `<div class="lr"><button type="button" class="hb" data-lo="${l.id}"><b>${esc(l.c || l.n)}</b><small>${[l.c && l.n, l.ci, webLead(l) && l.s].filter(Boolean).map(esc).join(' · ') || 'No contact person yet'}</small></button>${stSel(l)}
+<span class="lct">${l.ph ? `<a href="tel:${esc(String(l.ph).replace(/[^\d+]/g, ''))}">${esc(l.ph)}</a>` : ''}${l.e ? `<a href="mailto:${esc(l.e)}">${esc(l.e)}</a>` : ''}${l.ph || l.e ? '' : '<span class="muted">No phone or email</span>'}</span>
+${waNo(l.ph).length > 9 ? `<a class="btn sm" href="https://wa.me/${waNo(l.ph)}" target="_blank" rel="noopener">WhatsApp</a>` : '<span class="hide-s"></span>'}<span class="muted small ld">${fmt(l.d)}</span></div>`;
+const lvis = () => { const q = lu.q.trim().toLowerCase(); return S.leads.filter(l => webLead(l) === (lu.tab === 'web') && (!q || [l.c, l.n, l.ph, l.e, l.t, l.ci, l.notes, l.m].join(' ').toLowerCase().includes(q))) };
+R.leads = () => { const n = w => S.leads.filter(l => webLead(l) === w).length;
+  return `<div class="ph"><div><h1>Leads</h1><p>${lu.tab === 'web' ? 'People who filled in the contact form on thirdbots.com.' : 'Businesses your sales team is reaching out to, sorted by type of business.'}</p></div>
+<div class="dact"><button class="btn" type="button" id="limp">${I('upload')}Import Excel</button><button class="btn ink" type="button" id="ladd">${I('plus')}Add lead</button></div></div>
+<input type="file" id="lfile" accept=".xlsx,.csv" hidden>
+<div class="tabs" role="tablist">${[['sales', 'Sales leads', n(false)], ['web', 'Website leads', n(true)]].map(([k, t, c]) => `<button type="button" role="tab" aria-selected="${lu.tab === k}" class="${lu.tab === k ? 'on' : ''}" data-lt="${k}">${t} <span class="muted">${c}</span></button>`).join('')}</div>
+<div class="filt"><input type="search" id="lq" aria-label="Search leads" placeholder="Search business, person or phone" value="${esc(lu.q)}" style="max-width:270px;height:32px"><div class="lfs" id="lfs"></div></div><div id="ll"></div>` };
+function drawLeads() {
+  const box = $('#ll'); if (!box) return; const all = lvis(), v = all.filter(l => !lu.st || l.st === lu.st);
+  $('#lfs').innerHTML = [['', 'All'], ...Object.entries(LSN)].map(([k, n]) => `<button type="button" class="lf ${lu.st === k ? 'on' : ''}" data-lf="${k}">${n} <span>${k ? all.filter(l => l.st === k).length : all.length}</span></button>`).join('');
+  $$('[data-lf]').forEach(b => b.onclick = () => { lu.st = b.dataset.lf; drawLeads() });
+  if (!v.length) box.innerHTML = `<div class="card">${lu.q || lu.st ? empty('No leads match.', 'Clear the search, or choose All.') : lu.tab === 'web' ? empty('No website leads yet.', 'Anyone who fills in the contact form on thirdbots.com appears here.') : empty('No sales leads yet.', 'Press Add lead to type one in, or Import Excel to bring in a whole list.')}</div>`;
+  else if (lu.tab === 'web') box.innerHTML = `<div class="card">${v.map(lrow).join('')}</div>`;
+  else { const g = new Map(); v.forEach(l => { const t = l.t || 'Other'; g.set(t, [...(g.get(t) || []), l]) });
+    box.innerHTML = [...g].sort((a, b) => (a[0] === 'Other') - (b[0] === 'Other') || a[0].localeCompare(b[0])).map(([t, l]) => `<section class="card lg"><div class="hd"><h3>${esc(t)}</h3><span class="muted small">${plural(l.length, 'business', 'businesses')}${l.some(x => x.st === 'Won') ? ` · ${plural(l.filter(x => x.st === 'Won').length, 'deal', 'deals')} done` : ''}</span></div>${l.sort((a, b) => (a.c || a.n).localeCompare(b.c || b.n)).map(lrow).join('')}</section>`).join('') }
+  $$('[data-lo]', box).forEach(b => b.onclick = () => openLead(b.dataset.lo));
+  $$('[data-lst]', box).forEach(s => s.onchange = async () => { const l = S.leads.find(x => x.id === s.dataset.lst), was = l.st; l.st = s.value; drawLeads(); counts();
+    try { await api('PATCH', 'leads/' + l.id, { st: l.st }); toast(`${l.c || l.n}: ${LSN[l.st]}`) } catch (e) { l.st = was; drawLeads(); counts(); fail(e) } });
+}
+A.leads = () => { drawLeads(); $$('[data-lt]').forEach(b => b.onclick = () => { lu.tab = b.dataset.lt; lu.st = ''; go() }); $('#lq').oninput = e => { lu.q = e.target.value; drawLeads() };
+  $('#ladd').onclick = () => openLead(); $('#limp').onclick = () => $('#lfile').click(); $('#lfile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) openImport(f) } };
+const shutPeek = () => { $('#peek').classList.remove('on', 'wide'); $('#scrim').classList.remove('on') };
+/* The panel for one lead, or for a new one. */
+function openLead(id) {
+  const l = id ? S.leads.find(x => x.id === id) : { n: '', c: '', e: '', ph: '', t: '', ci: '', st: 'New', notes: '', owner: ME.id, src: 'manual' }, web = webLead(l), pk = $('#peek');
+  const f = (k, label, type = 'text', more = '') => `<label class="f">${label}<input type="${type}" data-l="${k}" value="${esc(l[k] || '')}" maxlength="200" ${more}></label>`;
+  pk.classList.remove('wide'); pk.onpaste = pk.ondragover = pk.ondrop = null;
+  pk.innerHTML = `<div class="ph2">${id ? (web ? 'Website lead' : 'Sales lead') : 'New sales lead'}<span style="margin-left:auto"></span>${id && !web ? `<button type="button" class="btn ghost sm" id="ldel">${I('trash')}Delete</button>` : ''}<button type="button" class="btn ghost sm" id="px" aria-label="Close">${I('x')}</button></div>
+  <form class="pb2" id="lform">${f('c', 'Business name')}${web ? '' : `<label class="f">Type of business<input type="text" data-l="t" list="ltypes" value="${esc(l.t || '')}" maxlength="60" placeholder="Leave empty and we’ll sort it by the name"></label><datalist id="ltypes">${btypes().map(t => `<option value="${esc(t)}">`).join('')}</datalist>`}
+  <label class="f">Status<select data-l="st">${Object.entries(LSN).map(([k, n]) => `<option value="${k}" ${k === l.st ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+  ${f('n', 'Contact person')}<div class="r2">${f('ph', 'Phone', 'tel')}${f('e', 'Email', 'email')}</div>${f('ci', 'City')}
+  ${web && (l.m || l.s || l.w) ? `<div class="f"><span class="muted small">What they wrote</span><p>${esc([l.s, l.w].filter(Boolean).join(' · '))}</p><p>${esc(l.m)}</p></div>` : ''}
+  <label class="f">Who is handling it<select data-l="owner"><option value="">Nobody yet</option>${S.team.filter(m => m.active || m.id === l.owner).map(m => `<option value="${m.id}" ${m.id === l.owner ? 'selected' : ''}>${esc(PEOPLE[m.id].name)}</option>`).join('')}</select></label>
+  <label class="f">Notes<textarea data-l="notes" maxlength="5000" placeholder="What was said on the call, when to call again">${esc(l.notes || '')}</textarea></label></form>
+  <div class="dfoot"><span></span><button type="button" class="btn" id="lno">Cancel</button><button type="submit" form="lform" class="btn ink" id="lok">${id ? 'Save changes' : I('plus') + 'Add lead'}</button></div>`;
+  const val = () => Object.fromEntries($$('[data-l]', pk).map(i => [i.dataset.l, i.value.trim()])), start = JSON.stringify(val());
+  const close = () => { if (JSON.stringify(val()) !== start && !confirm('Close without saving?')) return; shutPeek() };
+  $('#px').onclick = $('#lno').onclick = $('#scrim').onclick = close;
+  $('#lform').onsubmit = async e => { e.preventDefault(); const v = val(); if (!v.c && !v.n) return toast('Enter the business name'); if (!web && !v.t) v.t = guessType(v.c || v.n);
+    const same = !id && S.leads.find(x => !webLead(x) && lkeys(x).some(k => lkeys(v).includes(k))); if (same && !confirm(`${same.c || same.n} is already in your leads. Add it anyway?`)) return;
+    const b = $('#lok'); b.disabled = true;
+    try { if (id) { await api('PATCH', 'leads/' + id, v); Object.assign(l, v) } else { S.leads.unshift(await api('POST', 'leads', v)); lu.tab = 'sales'; lu.st = '' } shutPeek(); toast(id ? 'Changes saved' : 'Lead added'); go(); counts() } catch (er) { b.disabled = false; fail(er) } };
+  if ($('#ldel')) $('#ldel').onclick = async () => { if (!confirm(`Delete ${l.c || l.n}? This can't be undone.`)) return; try { await api('DELETE', 'leads/' + id); S.leads = S.leads.filter(x => x !== l); shutPeek(); toast('Lead deleted'); go(); counts() } catch (e) { fail(e) } };
+  pk.classList.add('on'); $('#scrim').classList.add('on'); (id ? $('#px') : $('[data-l=c]', pk)).focus();
+}
+/* What makes two leads the same: phone, email, or the same name in the same city. */
+const lkeys = l => [digits(l.ph).length > 6 && 'p' + digits(l.ph).slice(-10), l.e && 'e' + l.e.toLowerCase(), l.c && 'c' + (l.c + '|' + (l.ci || '')).toLowerCase().replace(/\s+/g, ' ')].filter(Boolean);
+
+/* Reads an .xlsx (a ZIP of XML) with what the browser has built in. Gives [{ name, rows }], every cell as text. */
+async function readXlsx(file) {
+  const buf = await file.arrayBuffer(), dv = new DataView(buf), td = new TextDecoder(), zip = new Map(), bad = () => new Error('This file could not be read. In Excel, choose Save as, then Excel Workbook (.xlsx).');
+  let p = buf.byteLength - 22; while (p >= 0 && dv.getUint32(p, true) !== 0x06054b50) p--; if (p < 0) throw bad();
+  for (let n = dv.getUint16(p + 10, true), o = dv.getUint32(p + 16, true); n--;) { const nl = dv.getUint16(o + 28, true); zip.set(td.decode(new Uint8Array(buf, o + 46, nl)), { how: dv.getUint16(o + 10, true), size: dv.getUint32(o + 20, true), at: dv.getUint32(o + 42, true) }); o += 46 + nl + dv.getUint16(o + 30, true) + dv.getUint16(o + 32, true) }
+  const xml = async name => { const z = zip.get(name); if (!z) return null; const s = z.at + 30 + dv.getUint16(z.at + 26, true) + dv.getUint16(z.at + 28, true), raw = new Blob([new Uint8Array(buf, s, z.size)]);
+    return new DOMParser().parseFromString(await (z.how ? new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))) : raw).text(), 'application/xml') };
+  const tags = (d, t) => [...d.getElementsByTagNameNS('*', t)], text = e => tags(e, 't').filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join('');
+  const book = await xml('xl/workbook.xml'), rels = await xml('xl/_rels/workbook.xml.rels'); if (!book || !rels) throw bad();
+  const ss = await xml('xl/sharedStrings.xml'), shared = ss ? tags(ss, 'si').map(text) : [], out = [];
+  for (const s of tags(book, 'sheet')) {
+    const rid = [...s.attributes].find(a => a.localName === 'id')?.value, to = tags(rels, 'Relationship').find(r => r.getAttribute('Id') === rid)?.getAttribute('Target'); if (!to) continue;
+    const d = await xml(to.startsWith('/') ? to.slice(1) : 'xl/' + to); if (!d) continue;
+    out.push({ name: s.getAttribute('name'), rows: tags(d, 'row').slice(0, 5010).map(r => { const row = []; tags(r, 'c').forEach((c, n) => {
+      const col = (c.getAttribute('r') || '').replace(/\d/g, ''), at = col ? [...col].reduce((a, x) => a * 26 + x.charCodeAt(0) - 64, 0) - 1 : n, t = c.getAttribute('t'), v = tags(c, 'v')[0]?.textContent ?? ''; if (at > 200) return;
+      row[at] = (t === 's' ? shared[+v] ?? '' : t === 'inlineStr' ? text(c) : t === 'e' ? '' : !t || t === 'n' ? (/e/i.test(v) && Number.isSafeInteger(+v) ? String(+v) : v) : v).trim() }); return Array.from(row, x => x ?? '') }).filter(r => r.some(Boolean)) });
+  }
+  return out;
+}
+function readCsv(s) {
+  s = s.replace(/^\uFEFF/, ''); const first = s.split('\n')[0], sep = [',', ';', '\t'].sort((a, b) => first.split(b).length - first.split(a).length)[0], rows = []; let row = [], c = '', q = false;
+  for (let i = 0; i < s.length; i++) { const x = s[i]; if (q) { if (x === '"') { if (s[i + 1] === '"') { c += x; i++ } else q = false } else c += x } else if (x === '"') q = true; else if (x === sep) { row.push(c.trim()); c = '' } else if (x === '\n') { row.push(c.trim()); rows.push(row); row = []; c = '' } else if (x !== '\r') c += x }
+  row.push(c.trim()); rows.push(row); return rows.filter(r => r.some(Boolean));
+}
+/* The columns we look for, and the headings people give them. The first match wins, so the order matters. */
+const LCOL = [['ph', 'Phone', /phone|mobile|contact ?(no|num)|whats ?app|\btel|\bcell\b|^(no|number)\.?$/i], ['e', 'Email', /e-?mail/i], ['st', 'Status', /status|stage|outcome|response/i], ['t', 'Type of business', /type|categor|industry|sector|segment|niche/i], ['n', 'Contact person', /person|owner|contact|full ?name|decision|\bpoc\b/i], ['c', 'Business name', /business|company|firm|shop|brand|organi[sz]ation|client|\bname\b/i], ['ci', 'City', /city|location|area|address|town|place/i], ['notes', 'Notes', /note|remark|comment|detail|description/i]];
+const toStatus = s => { s = String(s || '').toLowerCase(); return !s || /\bnot?\b.*(contact|call)|un-?contact|pending|^new|^no$/.test(s) ? 'New' : /reject|lost|not interested|declin|refus|cancel/.test(s) ? 'Lost' : /deal|won|done|clos|convert|success/.test(s) ? 'Won' : /propos|quot/.test(s) ? 'Proposal sent' : /contact|call|spoke|talk|yes|follow|interest|progress|messag/.test(s) ? 'Contacted' : 'New' };
+async function openImport(file) {
+  let sheets; try { if (file.size > 8e6) throw new Error('This file is too big. The limit is 8 MB.'); toast('Reading the file…'); sheets = /\.csv$/i.test(file.name) ? [{ name: 'Sheet', rows: readCsv(await file.text()) }] : /\.xlsx$/i.test(file.name) ? await readXlsx(file) : null; if (!sheets) throw new Error('Choose an Excel (.xlsx) or CSV file. Old .xls files need Save as, then .xlsx.'); sheets = sheets.filter(s => s.rows.length); if (!sheets.length) throw new Error('This file has no rows in it.') } catch (e) { return fail(e instanceof RangeError ? new Error('This file could not be read.') : e) }
+  const pk = $('#peek'); let si = sheets.reduce((b, s, n) => s.rows.length > sheets[b].rows.length ? n : b, 0), head, map, ready;
+  const detect = () => { const rows = sheets[si].rows, hits = r => LCOL.filter(([, , re]) => r.some(c => c.length < 40 && re.test(c))).length; head = rows.slice(0, 10).reduce((b, r, n) => hits(r) > hits(rows[b]) ? n : b, 0); if (!hits(rows[head])) head = -1; // no headings: every row is a lead
+    map = {}; const h = rows[head] || [], used = new Set(); LCOL.forEach(([k, , re]) => { const n = h.findIndex((c, x) => c && !used.has(x) && re.test(c)); if (n >= 0) { map[k] = n; used.add(n) } }) };
+  const work = () => { const known = new Map(); btypes().forEach(t => known.set(t.toLowerCase(), t)); const seen = new Set(S.leads.filter(l => !webLead(l)).flatMap(lkeys)), get = (r, k) => map[k] == null ? '' : (r[map[k]] || '').slice(0, k === 'notes' ? 5000 : 200); let dup = 0, blank = 0; const list = [];
+    sheets[si].rows.slice(head + 1).forEach(r => { const l = Object.fromEntries(LCOL.map(([k]) => [k, get(r, k)])); if (!l.c && !l.n) return blank++; const k = lkeys(l); if (k.some(x => seen.has(x))) return dup++; k.forEach(x => seen.add(x));
+      const t = l.t.replace(/\s+/g, ' ').slice(0, 60); if (t && !known.has(t.toLowerCase())) known.set(t.toLowerCase(), t[0].toUpperCase() + t.slice(1)); l.t = t ? known.get(t.toLowerCase()) : guessType(l.c || l.n); l.st = toStatus(l.st); list.push(l) });
+    ready = list.slice(0, 5000); return { dup, blank } };
+  const draw = () => { const { dup, blank } = work(), h = head < 0 ? sheets[si].rows[0].map((c, x) => `Column ${x + 1}: ${c}`) : sheets[si].rows[head], g = new Map(); ready.forEach(l => g.set(l.t, (g.get(l.t) || 0) + 1)); const nameless = map.c == null && map.n == null;
+    pk.innerHTML = `<div class="ph2">Import Excel<span>·</span><span class="small">${esc(file.name)}</span><span style="margin-left:auto"></span><button type="button" class="btn ghost sm" id="px" aria-label="Close">${I('x')}</button></div>
+    <div class="pb2"><div><h2>${nameless ? 'Which column has the business name?' : ready.length ? `${plural(ready.length, 'lead', 'leads')} ready to add` : 'Nothing new to add'}</h2><p class="muted">${[dup && `${plural(dup, 'lead', 'leads')} skipped because ${dup === 1 ? 'it is' : 'they are'} already there`, blank && !nameless && `${plural(blank, 'row', 'rows')} skipped because ${blank === 1 ? 'it has' : 'they have'} no name`].filter(Boolean).join('. ') || (nameless ? 'Choose it below.' : 'Check the columns below, then add them.')}</p></div>
+    ${sheets.length > 1 ? `<label class="f">Sheet<select id="lsh">${sheets.map((s, n) => `<option value="${n}" ${n === si ? 'selected' : ''}>${esc(s.name)} (${s.rows.length} rows)</option>`).join('')}</select></label>` : ''}
+    ${ready.length ? `<div class="f"><span class="muted small">Sorted by type of business</span><div class="lfs">${[...g].sort((a, b) => b[1] - a[1]).map(([t, n]) => `<span class="chip">${esc(t)} ${n}</span>`).join('')}</div></div>
+    <div class="f"><span class="muted small">First few leads</span><div class="card">${ready.slice(0, 5).map(l => `<div class="li"><span class="t"><b>${esc(l.c || l.n)}</b><small>${[l.t, l.c && l.n, l.ph, l.ci].filter(Boolean).map(esc).join(' · ')}</small></span><span class="chip ${LST[l.st]}">${LSN[l.st]}</span></div>`).join('')}</div></div>` : ''}
+    <div class="f"><span class="muted small">Columns in your file</span><div class="props">${['c', 't', 'n', 'ph', 'e', 'ci', 'st', 'notes'].map(k => LCOL.find(c => c[0] === k)).map(([k, n]) => `<label for="lm-${k}">${n}</label><select id="lm-${k}" data-lm="${k}"><option value="">Not in this file</option>${h.map((c, x) => `<option value="${x}" ${map[k] === x ? 'selected' : ''}>${esc(c || 'Column ' + (x + 1))}</option>`).join('')}</select>`).join('')}</div></div></div>
+    <div class="dfoot"><span></span><button type="button" class="btn" id="lno">Cancel</button><button type="button" class="btn ink" id="lgo" ${ready.length ? '' : 'disabled'}>Add ${plural(ready.length, 'lead', 'leads')}</button></div>`;
+    $('#px').onclick = $('#lno').onclick = $('#scrim').onclick = shutPeek;
+    $$('[data-lm]', pk).forEach(s => s.onchange = () => { const y = $('.pb2', pk).scrollTop; if (s.value === '') delete map[s.dataset.lm]; else map[s.dataset.lm] = +s.value; draw(); $('.pb2', pk).scrollTop = y });
+    if ($('#lsh')) $('#lsh').onchange = e => { si = +e.target.value; detect(); draw() };
+    $('#lgo').onclick = async () => { const b = $('#lgo'); b.disabled = true; b.textContent = 'Adding…'; try { const r = await api('POST', 'leads/import', { rows: ready }); S.leads = [...r, ...S.leads]; Object.assign(lu, { tab: 'sales', st: '', q: '' }); shutPeek(); go(); counts(); toast(`${plural(r.length, 'lead', 'leads')} added`) } catch (e) { draw(); fail(e) } } };
+  pk.onpaste = pk.ondragover = pk.ondrop = null; pk.classList.add('wide'); detect(); draw(); pk.classList.add('on'); $('#scrim').classList.add('on'); $('#px').focus();
+}
 
 /* ---------- Settings ---------- */
 const SETT = [['brand', 'Brand'], ['contact', 'Contact'], ['social', 'Social'], ['seo', 'SEO'], ['style', 'Brand style'], ['access', 'Team access']];
