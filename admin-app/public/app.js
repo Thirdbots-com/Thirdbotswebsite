@@ -49,7 +49,7 @@ async function refresh(render = true) {
   S = await api('GET', 'state'); index(); loadedAt = Date.now(); meCard(); counts();
   if (render && !$('#peek').classList.contains('on')) go();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - loadedAt > 60000 && !pending.size) refresh().catch(() => {}) });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - loadedAt > 60000 && !pending.size && !cl.dirty?.()) refresh().catch(() => {}) });
 
 const av = k => { const p = PEOPLE[k]; return p ? `<span class="av" style="background:${p.color}" title="${esc(p.name)}">${esc(p.ini)}</span>` : `<span class="av" style="background:#c9c5bd" title="Unassigned">–</span>` };
 const pad = n => String(n).padStart(2, '0');
@@ -62,12 +62,13 @@ const stName = k => (ST.find(s => s[0] === k) || [, k])[1];
 const empty = (title, text) => `<div class="empty"><b>${title}</b>${text}</div>`;
 
 /* ---------- router ---------- */
-const T = { home: 'My day', inbox: 'Inbox', chat: 'Chat', analytics: 'Analytics', leads: 'Leads', settings: 'Settings', tasks: 'Tasks', projects: 'Projects', ideas: 'Ideas', daily: 'Daily notes', docs: 'Docs', money: 'Money', team: 'Team' };
-const GRP = { analytics: 'Website', leads: 'Website', settings: 'Website', projects: 'Team', daily: 'Team', ideas: 'Team', docs: 'Team', money: 'Team', team: 'Team' };
+const T = { home: 'My day', inbox: 'Inbox', chat: 'Chat', analytics: 'Analytics', leads: 'Leads', clients: 'Clients', settings: 'Settings', tasks: 'Tasks', projects: 'Projects', ideas: 'Ideas', daily: 'Daily notes', docs: 'Docs', money: 'Money', team: 'Team' };
+const GRP = { analytics: 'Website', leads: 'Website', clients: 'Website', settings: 'Website', projects: 'Team', daily: 'Team', ideas: 'Team', docs: 'Team', money: 'Team', team: 'Team' };
 let ui = { range: 30, view: 'board', mine: false, pj: '', set: 'brand', hq: '', hn: 60 };
 function go() {
   const [r, arg] = (location.hash.slice(1) || 'home').split('/'); const k = T[r] ? r : 'home';
   if (k === 'daily') { if (dl.at !== (arg || '')) { dl.q = ''; dl.run++ } dl.at = arg || '' }
+  if (k === 'clients') cl.id = arg || '';
   if (k === 'chat' && arg) { tc.goto = +arg; history.replaceState(null, '', '#chat') } // a link to one message
   $$('.nv[href],.tbar a').forEach(a => { const on = a.getAttribute('href') === '#' + k; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') });
   $('#crumb').innerHTML = (GRP[k] ? `<span>${GRP[k]}</span><span>/</span>` : '') + `<b>${T[k]}</b>`;
@@ -121,8 +122,8 @@ addEventListener('appinstalled', () => { inst.event = null; hold('tb-app-later',
 /* ---------- Notifications on this device ---------- */
 /* push.state: checking, off, on, blocked (in browser settings), install (iPhone: add to Home Screen first), none (not supported).
    push.pick: what this device is told about. */
-const push = { state: 'checking', reg: null, busy: false, pick: { tasks: true, chat: true } };
-const PICKS = [['tasks', 'Tasks', 'When a task is assigned to you or gets a voice note'], ['chat', 'Chat', 'When someone writes in Team chat or replies to you']];
+const push = { state: 'checking', reg: null, busy: false, pick: { tasks: true, chat: true, morning: true } };
+const PICKS = [['morning', 'Morning summary', 'Around 9 am: your tasks due, leads to call and new enquiries. Skipped when nothing needs you'], ['tasks', 'Tasks', 'When a task is assigned to you or gets a voice note'], ['chat', 'Chat', 'When someone writes in Team chat or replies to you']];
 const b64bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 async function initPush() {
   try {
@@ -159,8 +160,8 @@ async function pushPick(k) {
   if (push.busy) return; const was = push.pick, next = { ...was, [k]: !was[k] }, name = PICKS.find(p => p[0] === k)[1];
   push.busy = true; push.pick = next; drawPush();
   try {
-    if (!next.tasks && !next.chat) { await pushOff(); push.pick = { tasks: true, chat: true }; toast('Notifications are off for this device') }
-    else { const sub = await push.reg.pushManager.getSubscription(); push.pick = await api('POST', 'push/choose', { endpoint: sub?.endpoint, ...next }); toast(`${name.replace(/s$/, '')} notifications are ${next[k] ? 'on' : 'off'} for this device`) }
+    if (!PICKS.some(([x]) => next[x])) { await pushOff(); push.pick = { tasks: true, chat: true, morning: true }; toast('Notifications are off for this device') }
+    else { const sub = await push.reg.pushManager.getSubscription(); push.pick = await api('POST', 'push/choose', { endpoint: sub?.endpoint, ...next }); toast(k === 'morning' ? `The morning summary is ${next[k] ? 'on' : 'off'} for this device` : `${name.replace(/s$/, '')} notifications are ${next[k] ? 'on' : 'off'} for this device`) }
   } catch (e) { push.pick = was; fail(e) } finally { push.busy = false; drawPush(); ($(`[data-pk="${k}"]`) || $('#pon'))?.focus() }
 }
 /* Tasks remembers its own "Not now", apart from My day and Team chat. */
@@ -173,18 +174,19 @@ function drawPush() {
   const ask = s === 'off' || only;
   if (s === 'checking' || (home && (!ask || pushLater(at))) || $('#appbox')?.childElementCount) { /* one card at a time */ box.innerHTML = ''; return }
   const [title, text] = only ? ['Task notifications are off on this device', 'Turn them on to know when a task is assigned to you or gets a voice note.'] : {
-    off: ['Get notified about tasks and chat', 'This device can tell you about new tasks, chat messages or both, even when the workspace is closed.'],
+    off: ['Get notified on this device', 'New tasks, chat messages and a short morning summary, even when the workspace is closed.'],
     on: ['Notifications are on for this device', 'Choose what this device tells you about. Your other devices keep their own choices.'],
     blocked: ['Notifications are blocked on this device', 'Allow notifications for team.thirdbots.com in your browser settings, then reload this page.'],
     install: ['Add the workspace to your Home Screen first', 'On iPhone and iPad: tap Share, then Add to Home Screen. Open Thirdbots from there and turn notifications on.'],
     none: ['This browser can’t show notifications', 'Open the workspace in Chrome or Edge to turn them on.'],
   }[s];
-  box.innerHTML = `<div class="card pushc"><span class="av lg" style="background:var(--ink)">${I('bell')}</span><span class="t"><b>${title}</b><small>${text}</small></span><span class="pa">${ask ? `${home ? '<button class="btn ghost sm" type="button" id="plater">Not now</button>' : ''}<button class="btn sm ink" type="button" id="pon" ${push.busy ? 'disabled' : ''}>${push.busy ? 'Turning on…' : 'Turn on'}</button>` : s === 'on' ? '<button class="btn sm" type="button" id="ptest">Send a test</button><button class="btn ghost sm" type="button" id="poff">Turn off</button>' : ''}</span>${s === 'on' && !only ? `<div class="pks">${PICKS.map(([k, n, d]) => `<button type="button" class="pkr" role="switch" aria-checked="${push.pick[k]}" data-pk="${k}"><span class="t"><b>${n}</b><small>${d}</small></span><i class="sw"></i></button>`).join('')}</div>` : ''}</div>`;
+  box.innerHTML = `<div class="card pushc"><span class="av lg" style="background:var(--ink)">${I('bell')}</span><span class="t"><b>${title}</b><small>${text}</small></span><span class="pa">${ask ? `${home ? '<button class="btn ghost sm" type="button" id="plater">Not now</button>' : ''}<button class="btn sm ink" type="button" id="pon" ${push.busy ? 'disabled' : ''}>${push.busy ? 'Turning on…' : 'Turn on'}</button>` : s === 'on' ? '<button class="btn sm" type="button" id="pmorn">See today’s summary</button><button class="btn sm" type="button" id="ptest">Send a test</button><button class="btn ghost sm" type="button" id="poff">Turn off</button>' : ''}</span>${s === 'on' && !only ? `<div class="pks">${PICKS.map(([k, n, d]) => `<button type="button" class="pkr" role="switch" aria-checked="${push.pick[k]}" data-pk="${k}"><span class="t"><b>${n}</b><small>${d}</small></span><i class="sw"></i></button>`).join('')}</div>` : ''}</div>`;
   $$('[data-pk]', box).forEach(b => b.onclick = () => pushPick(b.dataset.pk));
   const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn };
   on('#pon', only ? () => pushPick('tasks') : pushOn);
   on('#plater', () => { try { localStorage.setItem(laterKey(at), '1') } catch (_) { /* asks again next time */ } drawPush(); toast('You can turn them on later in Inbox') });
   on('#poff', async () => { try { await pushOff(); toast('Notifications are off for this device') } catch (e) { fail(e) } drawPush() });
+  on('#pmorn', sendMorning);
   on('#ptest', async () => { try { await api('POST', 'push/test'); toast('Test sent') } catch (e) { fail(e) } });
 }
 /* Brings in new inbox items and tasks without redrawing the screen, so nothing being typed is lost. */
@@ -573,13 +575,15 @@ R.home = () => {
     rev.length ? `${rev.length} waiting for review: ${rev.slice(0, 3).map(t => `<a data-task="${t.id}">${esc(t.t)}</a>`).join('; ')}.` : 'Nothing is waiting for review.',
     nl.length ? `${nl.length} new lead${nl.length > 1 ? 's' : ''} from the website: ${nl.slice(0, 3).map(l => esc(l.c || l.n)).join(', ')}.` : 'No new leads.',
   ];
+  const ct = callsToday(); if (ct.length) brief.splice(1, 0, `${plural(ct.length, 'lead', 'leads')} to call today: ${ct.slice(0, 3).map(l => esc(lname(l))).join(', ')}.`);
   return `<div class="ph"><div><h1>${greet}, ${esc(firstName(ME))}.</h1><p>${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div><button class="btn ink" id="hnew">${I('plus')}New task</button></div>
   <div class="stack">
   <div id="appbox"></div>
   <div id="pushbox" data-at="home"></div>
   <div class="quick"><a class="card" href="#tasks"><span class="qi">${I('check')}</span><span class="t"><b>Tasks</b><small>${mine.length ? `${mine.length} open for you${due.some(t => t.a === ME.id) ? `, ${due.filter(t => t.a === ME.id).length} due today or late` : ''}` : 'Nothing assigned to you'}</small></span></a>
    <a class="card" href="#chat"><span class="qi">${I('chat')}</span><span class="t"><b>Team chat</b><small id="qchat"></small></span></a></div>
-  <div class="brief"><div><h3>Today at a glance</h3><ul>${brief.map(b => `<li>${b}</li>`).join('')}</ul></div></div>
+  <div class="brief"><div><h3>Today at a glance</h3><ul>${brief.map(b => `<li>${b}</li>`).join('')}</ul><div class="row"><button type="button" class="btn sm" id="hsum">${I('bell')}Send this to my phone</button></div></div></div>
+  ${ct.length ? `<div class="card"><div class="hd"><h3>Leads to call today</h3><a class="btn ghost sm" href="#leads" id="hcall">View all</a></div>${ct.slice(0, 6).map(l => `<div class="li"><button type="button" class="hb t" data-hl="${l.id}"><b>${esc(lname(l))}</b><small>${[l.n && l.c && esc(l.n), callLine(l)].filter(Boolean).join(' · ')}</small></button>${l.ph ? `<a class="btn sm" href="tel:${esc(String(l.ph).replace(/[^\d+]/g, ''))}">Call</a>` : ''}</div>`).join('')}</div>` : ''}
   <div class="g21">
    <div class="card"><div class="hd"><h3>My tasks</h3><a class="btn ghost sm" href="#tasks">View all</a></div><div>${mine.map(trow).join('') || empty('Nothing assigned to you.', 'New tasks for you will show up here.')}</div></div>
    <div class="stack">
@@ -599,7 +603,8 @@ function actRow(a) {
 const trow = t => `<button class="li" type="button" data-task="${t.id}"><span class="st ${t.s}"></span><span class="t"><b>${esc(t.t)}</b><small>TB-${t.id}${PJ[t.pj] ? ' · ' + esc(PJ[t.pj][0]) : ''}</small></span><span class="pr p${t.p}"><i></i><i></i><i></i></span><span class="due ${t.d && t.d < dd(0) && t.s !== 'done' ? 'late' : ''}">${fmt(t.d)}</span>${av(t.a)}</button>`;
 A.home = () => {
   drawInstall(); drawPush();
-  $('#hnew').onclick = () => newTask('todo');
+  $('#hnew').onclick = () => newTask('todo'); $('#hsum').onclick = sendMorning;
+  $$('[data-hl]').forEach(b => b.onclick = () => openLead(b.dataset.hl)); if ($('#hcall')) $('#hcall').onclick = () => { lu.tab = webLead(callsToday()[0]) ? 'web' : 'sales'; lu.st = 'call' };
   $('#cksave').onclick = async () => { const v = $('#ck').value.trim(); if (!v) return toast('Write a line first'); try { await api('POST', 'checkins', { body: v }); const c = S.checkins.find(c => c.member_id === ME.id); c ? c.body = v : S.checkins.push({ member_id: ME.id, body: v }); toast('Check-in shared with the team'); $('#cksave').textContent = 'Update check-in' } catch (e) { fail(e) } };
 };
 
@@ -675,7 +680,7 @@ const btypes = () => [...new Set([...S.leads.filter(l => !webLead(l)).map(l => l
 const digits = p => String(p || '').replace(/\D/g, '');
 const waNo = p => { const d = digits(p).replace(/^0+/, ''); return d.length === 10 ? '91' + d : d };
 const stSel = l => `<select class="lsel ${LST[l.st]}" data-lst="${l.id}" aria-label="Status of ${esc(l.c || l.n)}">${Object.keys(LSN).map(s => `<option value="${s}" ${s === l.st ? 'selected' : ''}>${LSN[s]}</option>`).join('')}</select>`;
-const lrow = l => `<div class="lr"><button type="button" class="hb" data-lo="${l.id}"><b>${esc(l.c || l.n)}</b><small>${[l.c && l.n, l.ci, webLead(l) && l.s].filter(Boolean).map(esc).join(' · ') || 'No contact person yet'}</small></button>${stSel(l)}
+const lrow = l => `<div class="lr"><button type="button" class="hb" data-lo="${l.id}"><b>${esc(l.c || l.n)}</b><small>${[l.c && l.n, l.ci, webLead(l) && l.s].filter(Boolean).map(esc).join(' · ') || 'No contact person yet'}</small>${callLine(l) ? `<small class="cln">${callLine(l)}</small>` : ''}</button>${stSel(l)}
 <span class="lct">${l.ph ? `<a href="tel:${esc(String(l.ph).replace(/[^\d+]/g, ''))}">${esc(l.ph)}</a>` : ''}${l.e ? `<a href="mailto:${esc(l.e)}">${esc(l.e)}</a>` : ''}${l.ph || l.e ? '' : '<span class="muted">No phone or email</span>'}</span>
 ${waNo(l.ph).length > 9 ? `<a class="btn sm" href="https://wa.me/${waNo(l.ph)}" target="_blank" rel="noopener">WhatsApp</a>` : '<span class="hide-s"></span>'}<span class="muted small ld">${fmt(l.d)}</span></div>`;
 const lvis = () => { const q = lu.q.trim().toLowerCase(); return S.leads.filter(l => webLead(l) === (lu.tab === 'web') && (!q || [l.c, l.n, l.ph, l.e, l.t, l.ci, l.notes, l.m].join(' ').toLowerCase().includes(q))) };
@@ -686,41 +691,43 @@ R.leads = () => { const n = w => S.leads.filter(l => webLead(l) === w).length;
 <div class="tabs" role="tablist">${[['sales', 'Sales leads', n(false)], ['web', 'Website leads', n(true)]].map(([k, t, c]) => `<button type="button" role="tab" aria-selected="${lu.tab === k}" class="${lu.tab === k ? 'on' : ''}" data-lt="${k}">${t} <span class="muted">${c}</span></button>`).join('')}</div>
 <div class="filt"><input type="search" id="lq" aria-label="Search leads" placeholder="Search business, person or phone" value="${esc(lu.q)}" style="max-width:270px;height:32px"><div class="lfs" id="lfs"></div></div><div id="ll"></div>` };
 function drawLeads() {
-  const box = $('#ll'); if (!box) return; const all = lvis(), v = all.filter(l => !lu.st || l.st === lu.st);
-  $('#lfs').innerHTML = [['', 'All'], ...Object.entries(LSN)].map(([k, n]) => `<button type="button" class="lf ${lu.st === k ? 'on' : ''}" data-lf="${k}">${n} <span>${k ? all.filter(l => l.st === k).length : all.length}</span></button>`).join('');
+  const box = $('#ll'); if (!box) return; const all = lvis(), is = k => l => !k || (k === 'call' ? toCall(l) : l.st === k), v = all.filter(is(lu.st));
+  $('#lfs').innerHTML = [['', 'All'], ['call', 'To call today'], ...Object.entries(LSN)].map(([k, n]) => `<button type="button" class="lf ${lu.st === k ? 'on' : ''}" data-lf="${k}">${n} <span>${all.filter(is(k)).length}</span></button>`).join('');
   $$('[data-lf]').forEach(b => b.onclick = () => { lu.st = b.dataset.lf; drawLeads() });
   if (!v.length) box.innerHTML = `<div class="card">${lu.q || lu.st ? empty('No leads match.', 'Clear the search, or choose All.') : lu.tab === 'web' ? empty('No website leads yet.', 'Anyone who fills in the contact form on thirdbots.com appears here.') : empty('No sales leads yet.', 'Press Add lead to type one in, or Import Excel to bring in a whole list.')}</div>`;
   else if (lu.tab === 'web') box.innerHTML = `<div class="card">${v.map(lrow).join('')}</div>`;
   else { const g = new Map(); v.forEach(l => { const t = l.t || 'Other'; g.set(t, [...(g.get(t) || []), l]) });
     box.innerHTML = [...g].sort((a, b) => (a[0] === 'Other') - (b[0] === 'Other') || a[0].localeCompare(b[0])).map(([t, l]) => `<section class="card lg"><div class="hd"><h3>${esc(t)}</h3><span class="muted small">${plural(l.length, 'business', 'businesses')}${l.some(x => x.st === 'Won') ? ` · ${plural(l.filter(x => x.st === 'Won').length, 'deal', 'deals')} done` : ''}</span></div>${l.sort((a, b) => (a.c || a.n).localeCompare(b.c || b.n)).map(lrow).join('')}</section>`).join('') }
   $$('[data-lo]', box).forEach(b => b.onclick = () => openLead(b.dataset.lo));
-  $$('[data-lst]', box).forEach(s => s.onchange = async () => { const l = S.leads.find(x => x.id === s.dataset.lst), was = l.st; l.st = s.value; drawLeads(); counts();
-    try { await api('PATCH', 'leads/' + l.id, { st: s.value }); toast(`${l.c || l.n}: ${LSN[l.st]}`) } catch (e) { l.st = was; drawLeads(); counts(); fail(e) } });
+  $$('[data-lst]', box).forEach(s => s.onchange = async () => { const l = S.leads.find(x => x.id === s.dataset.lst), was = l.st; if (s.value === 'Won' && !wonAsk(l)) return drawLeads(); l.st = s.value; drawLeads(); counts();
+    try { await api('PATCH', 'leads/' + l.id, { st: s.value }); if (l.st === 'Won') await wonNow(l); else toast(`${l.c || l.n}: ${LSN[l.st]}`) } catch (e) { l.st = was; drawLeads(); counts(); fail(e) } });
 }
 A.leads = () => { drawLeads(); $$('[data-lt]').forEach(b => b.onclick = () => { lu.tab = b.dataset.lt; lu.st = ''; go() }); $('#lq').oninput = e => { lu.q = e.target.value; drawLeads() };
   $('#ladd').onclick = () => openLead(); $('#limp').onclick = () => $('#lfile').click(); $('#lfile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) openImport(f) } };
 const shutPeek = () => { $('#peek').classList.remove('on', 'wide'); $('#scrim').classList.remove('on') };
 /* The panel for one lead, or for a new one. */
-function openLead(id) {
-  const l = id ? S.leads.find(x => x.id === id) : { n: '', c: '', e: '', ph: '', t: '', ci: '', st: 'New', notes: '', owner: ME.id, src: 'manual' }, web = webLead(l), pk = $('#peek');
+function openLead(id, st = 'New') {
+  const l = id ? S.leads.find(x => x.id === id) : { n: '', c: '', e: '', ph: '', t: '', ci: '', st, notes: '', owner: ME.id, src: 'manual' }, web = webLead(l), pk = $('#peek');
   const f = (k, label, type = 'text', more = '') => `<label class="f">${label}<input type="${type}" data-l="${k}" value="${esc(l[k] || '')}" maxlength="200" ${more}></label>`;
   pk.classList.remove('wide'); pk.onpaste = pk.ondragover = pk.ondrop = null;
-  pk.innerHTML = `<div class="ph2">${id ? (web ? 'Website lead' : 'Sales lead') : 'New sales lead'}<span style="margin-left:auto"></span>${id && !web && canDel(l) ? `<button type="button" class="btn ghost sm" id="ldel">${I('trash')}Delete</button>` : ''}<button type="button" class="btn ghost sm" id="px" aria-label="Close">${I('x')}</button></div>
-  <form class="pb2" id="lform">${f('c', 'Business name')}${web ? '' : `<label class="f">Type of business<input type="text" data-l="t" list="ltypes" value="${esc(l.t || '')}" maxlength="60" placeholder="Leave empty and we’ll sort it by the name"></label><datalist id="ltypes">${btypes().map(t => `<option value="${esc(t)}">`).join('')}</datalist>`}
+  pk.innerHTML = `<div class="ph2">${id ? (l.st === 'Won' ? 'Client' : web ? 'Website lead' : 'Sales lead') + `<span>·</span><b class="ell">${esc(lname(l))}</b>` : st === 'Won' ? 'New client' : 'New sales lead'}<span style="margin-left:auto"></span>${id && !web && canDel(l) ? `<button type="button" class="btn ghost sm" id="ldel">${I('trash')}Delete</button>` : ''}<button type="button" class="btn ghost sm" id="px" aria-label="Close">${I('x')}</button></div>
+  <form class="pb2" id="lform">${id ? callBox(l) + '<h3 class="cdet">Details</h3>' : ''}${f('c', 'Business name')}${web ? '' : `<label class="f">Type of business<input type="text" data-l="t" list="ltypes" value="${esc(l.t || '')}" maxlength="60" placeholder="Leave empty and we’ll sort it by the name"></label><datalist id="ltypes">${btypes().map(t => `<option value="${esc(t)}">`).join('')}</datalist>`}
   <label class="f">Status<select data-l="st">${Object.entries(LSN).map(([k, n]) => `<option value="${k}" ${k === l.st ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
   ${f('n', 'Contact person')}<div class="r2">${f('ph', 'Phone', 'tel')}${f('e', 'Email', 'email')}</div>${f('ci', 'City')}
   ${web && (l.m || l.s || l.w) ? `<div class="f"><span class="muted small">What they wrote</span><p>${esc([l.s, l.w].filter(Boolean).join(' · '))}</p><p>${esc(l.m)}</p></div>` : ''}
   <label class="f">Who is handling it<select data-l="owner"><option value="">Nobody yet</option>${S.team.filter(m => m.active || m.id === l.owner).map(m => `<option value="${m.id}" ${m.id === l.owner ? 'selected' : ''}>${esc(PEOPLE[m.id].name)}</option>`).join('')}</select></label>
-  <label class="f">Notes<textarea data-l="notes" maxlength="5000" placeholder="What was said on the call, when to call again">${esc(l.notes || '')}</textarea></label></form>
+  <label class="f">Notes<textarea data-l="notes" maxlength="5000" placeholder="Anything the team should know">${esc(l.notes || '')}</textarea></label></form>
   <div class="dfoot"><span></span><button type="button" class="btn" id="lno">Cancel</button><button type="submit" form="lform" class="btn ink" id="lok">${id ? 'Save changes' : I('plus') + 'Add lead'}</button></div>`;
-  const val = () => Object.fromEntries($$('[data-l]', pk).map(i => [i.dataset.l, i.value.trim()])), start = JSON.stringify(val());
-  const close = () => { if (JSON.stringify(val()) !== start && !confirm('Close without saving?')) return; shutPeek() };
+  const val = () => Object.fromEntries($$('[data-l]', pk).map(i => [i.dataset.l, i.value.trim()])); let start = JSON.stringify(val());
+  const calls = id && callsOn($('.calls', pk), id, now => { const s = $('[data-l=st]', pk), was = JSON.parse(start); if (s && s.value === was.st) s.value = now.st; start = JSON.stringify({ ...was, st: now.st }); go() });
+  const close = () => { if ((JSON.stringify(val()) !== start || calls?.dirty?.()) && !confirm('Close without saving?')) return; delete cdraft[id]; shutPeek() };
   $('#px').onclick = $('#lno').onclick = $('#scrim').onclick = close;
   $('#lform').onsubmit = async e => { e.preventDefault(); const v = val(); if (!v.c && !v.n) return toast('Enter the business name'); if (!web && !v.t) v.t = guessType(v.c || v.n);
     const same = !id && S.leads.find(x => !webLead(x) && lkeys(x).some(k => lkeys(v).includes(k))); if (same && !confirm(`${same.c || same.n} is already in your leads. Add it anyway?`)) return;
+    const won = v.st === 'Won' && l.st !== 'Won' || !id && v.st === 'Won'; if (won && !wonAsk(v)) return;
     const b = $('#lok'); b.disabled = true;
-    try { if (id) { const was = JSON.parse(start), ch = Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== was[k])), now = await api('PATCH', 'leads/' + id, ch); Object.assign(S.leads.find(x => x.id === id) || {}, now) } else { S.leads.unshift(await api('POST', 'leads', v)); lu.tab = 'sales'; lu.st = '' } shutPeek(); toast(id ? 'Changes saved' : 'Lead added'); go(); counts() } catch (er) { b.disabled = false; fail(er) } };
-  if ($('#ldel')) $('#ldel').onclick = async () => { if (!confirm(`Delete ${l.c || l.n}? This can't be undone.`)) return; try { await api('DELETE', 'leads/' + id); S.leads = S.leads.filter(x => x.id !== id); shutPeek(); toast('Lead deleted'); go(); counts() } catch (e) { fail(e) } };
+    try { if (calls?.dirty?.()) { await calls.save(); v.st = $('[data-l=st]', pk).value } if (id) { const was = JSON.parse(start), ch = Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== was[k])), now = await api('PATCH', 'leads/' + id, ch); Object.assign(S.leads.find(x => x.id === id) || {}, now) } else { S.leads.unshift(await api('POST', 'leads', v)); lu.tab = 'sales'; lu.st = '' } shutPeek(); toast(id ? 'Changes saved' : 'Lead added'); if (won) await wonNow(v); else go(); counts() } catch (er) { b.disabled = false; fail(er) } };
+  if ($('#ldel')) $('#ldel').onclick = async () => { if (!confirm(`Delete ${l.c || l.n} with its call history${l.files?.length ? ' and files' : ''}?${cproj(l).length ? ' Its project and payments stay.' : ''} This can't be undone.`)) return; try { await api('DELETE', 'leads/' + id); S.leads = S.leads.filter(x => x.id !== id); shutPeek(); toast('Lead deleted'); go(); counts() } catch (e) { fail(e) } };
   pk.classList.add('on'); $('#scrim').classList.add('on'); (id ? $('#px') : $('[data-l=c]', pk)).focus();
 }
 /* What makes two leads the same: phone, email, or the same name in the same city. */
@@ -775,6 +782,114 @@ async function openImport(file) {
     if ($('#lsh')) $('#lsh').onchange = e => { si = +e.target.value; detect(); draw() };
     $('#lgo').onclick = async () => { const b = $('#lgo'); b.disabled = true; b.textContent = 'Adding…'; try { if (new Blob([JSON.stringify(ready)]).size > 4e6) throw new Error('This list is too big to add in one go. Split it into two files.'); const r = await api('POST', 'leads/import', { rows: ready }); S.leads = [...r, ...S.leads]; Object.assign(lu, { tab: 'sales', st: '', q: '' }); shutPeek(); go(); counts(); toast(`${plural(r.length, 'lead', 'leads')} added`) } catch (e) { draw(); fail(e) } } };
   pk.onpaste = pk.ondragover = pk.ondrop = null; pk.classList.add('wide'); detect(); draw(); pk.classList.add('on'); $('#scrim').classList.add('on'); $('#px').focus();
+}
+
+/* ---------- Call history and clients ---------- */
+/* A lead keeps every call (who, when, what was said) and the day to call again (nx). lc is its latest call.
+   A client is a lead whose deal is done, so its contact, calls and notes are already there. Its projects point back with p.lead,
+   and its payments are the money-in entries of those projects. */
+const HOW = { call: 'Phone call', whatsapp: 'WhatsApp', meeting: 'Meeting', email: 'Email' };
+const CRES = { spoke: ['', 'Spoke'], yes: ['ok', 'Interested'], none: ['warn', 'No answer'], no: ['bad', 'Not interested'] };
+const lname = l => l.c || l.n;
+const toCall = l => !!l.nx && l.nx <= dd(0) && l.st !== 'Lost';
+const when = t => { const d = new Date(t); return `${fmt(iso(d))}, ${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` };
+const fmtIn = s => fmt(s).replace(/^(Today|Tomorrow|Yesterday)$/, x => x.toLowerCase());
+const nextCall = l => l.nx ? `<span class="${toCall(l) ? 'cdue' : ''}">${l.nx < dd(0) ? 'Call was due ' + fmtIn(l.nx) : 'Call again ' + (l.nx <= dd(1) ? fmtIn(l.nx) : 'on ' + fmt(l.nx))}</span>` : '';
+const callLine = l => [nextCall(l), l.lc && `${CRES[l.lc.res]?.[1] || 'Called'} ${fmtIn(iso(new Date(l.lc.at)))}, ${esc(firstName(PEOPLE[l.lc.by]) || 'former member')}`].filter(Boolean).join(' · ');
+const wonAsk = l => confirm(`Mark ${lname(l)} as Deal done? It will move to Clients with its own project.`);
+/* A deal was just done: brings in the new client's project. */
+async function wonNow(l) { await refresh(false); if (location.hash.startsWith('#leads') || location.hash.startsWith('#clients')) go(); toast(`${lname(l)} is now a client. See it in Clients.`) }
+
+const callBox = l => `<section class="calls"><div class="chd"><h3>Call history</h3><span class="muted small" data-c="next">${nextCall(l)}</span></div>
+<div class="clog"><div class="r2"><label class="f">How<select data-c="how">${Object.entries(HOW).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label><label class="f">What happened<select data-c="res">${Object.entries(CRES).map(([k, [, n]]) => `<option value="${k}">${n}</option>`).join('')}</select></label></div>
+<label class="f">What was said<textarea data-c="note" maxlength="2000" placeholder="So anyone on the team can take over"></textarea></label>
+<div class="f"><span class="muted small">Call again on</span><div class="lfs cnx">${[[1, 'Tomorrow'], [3, 'In 3 days'], [7, 'Next week']].map(([n, t]) => `<button type="button" class="lf" data-cd="${dd(n)}">${t}</button>`).join('')}<input type="date" data-c="nx" min="${dd(0)}" aria-label="Call again on this date"></div></div>
+<div class="cfoot"><button type="button" class="btn sm ink" data-c="save">Save call</button></div></div><div data-c="list"><p class="muted small">Loading…</p></div></section>`;
+const cdraft = {}; // half-written calls by lead, so redrawing the page doesn't lose them
+/* Wires one call box. done(lead) runs after a call is saved. Gives { dirty, save } so the panel around it can save a half-written call too. */
+function callsOn(root, id, done) {
+  const g = k => $(`[data-c=${k}]`, root), lead = () => S.leads.find(x => x.id === id); let list = null, busy = false;
+  const chips = () => $$('[data-cd]', root).forEach(b => b.classList.toggle('on', b.dataset.cd === g('nx').value));
+  const draw = () => { if (!root.isConnected || !g('list')) return; const l = lead(); g('next').innerHTML = l ? nextCall(l) : '';
+    g('list').innerHTML = list.map(c => `<div class="crow">${av(c.by)}<div class="t"><div><b>${esc(PEOPLE[c.by]?.name || 'Former member')}</b> <span class="muted small">${HOW[c.how] || ''} · ${when(c.at)}</span> <span class="chip ${CRES[c.res]?.[0] || ''}">${CRES[c.res]?.[1] || ''}</span></div>${c.note ? `<p>${esc(c.note)}</p>` : ''}</div>${canDel(c) ? `<button type="button" class="btn ghost sm" data-cx="${c.id}" aria-label="Delete this call">${I('trash')}</button>` : ''}</div>`).join('') || '<p class="muted small">No calls yet. Save the first one above.</p>';
+    $$('[data-cx]', root).forEach(b => b.onclick = async () => { if (!confirm("Delete this call from the history? This can't be undone.")) return; try { Object.assign(lead(), await api('DELETE', `leads/${id}/calls/${b.dataset.cx}`)); list = list.filter(c => c.id !== b.dataset.cx); draw(); done?.(lead()) } catch (e) { fail(e) } }) };
+  $$('[data-cd]', root).forEach(b => b.onclick = () => { g('nx').value = g('nx').value === b.dataset.cd ? '' : b.dataset.cd; chips(); keep() }); g('nx').onchange = () => { chips(); keep() };
+  const parts = ['how', 'res', 'note', 'nx'], keep = () => { cdraft[id] = Object.fromEntries(parts.map(k => [k, g(k).value])) };
+  if (cdraft[id]) parts.forEach(k => { g(k).value = cdraft[id][k] }); chips(); g('how').onchange = g('res').onchange = g('note').oninput = keep;
+  const save = async () => { if (busy) return; busy = true; g('save').disabled = true;
+    try { const r = await api('POST', `leads/${id}/calls`, { how: g('how').value, res: g('res').value, note: g('note').value.trim(), nx: g('nx').value }); Object.assign(lead(), r.lead); list = [r.call, ...(list || [])]; delete cdraft[id]; if (g('note')) { g('note').value = g('nx').value = ''; chips() } draw(); done?.(lead()) }
+    finally { busy = false; if (g('save')) g('save').disabled = false } };
+  g('save').onclick = () => save().then(() => toast('Call saved')).catch(fail);
+  api('GET', `leads/${id}/calls`).then(r => { list = r; draw() }).catch(e => { if (g('list')) g('list').innerHTML = `<p class="muted small">${esc(e.message)}</p>` });
+  return { dirty: () => !!(g('note').value.trim() || g('nx').value), save };
+}
+
+const cl = { id: '', q: '' };
+const clients = () => S.leads.filter(l => l.st === 'Won').sort((a, b) => lname(a).localeCompare(lname(b)));
+const cproj = l => S.projects.filter(p => p.lead === l.id);
+const cmoney = l => { const ids = cproj(l).map(p => p.id), m = S.money.filter(e => ids.includes(e.pj)), sum = k => m.filter(e => e.k === k).reduce((s, e) => s + e.amt, 0); return { list: m.filter(e => e.k === 'income'), got: sum('income'), spent: sum('expense'), left: Math.max(0, (l.val || 0) - sum('income')) } };
+const ctasks = l => { const ids = cproj(l).map(p => p.id); return S.tasks.filter(t => ids.includes(t.pj)) };
+R.clients = () => {
+  const l = cl.id && S.leads.find(x => x.id === cl.id); if (l) return clientPage(l);
+  const all = clients(), owed = all.reduce((s, c) => s + cmoney(c).left, 0);
+  return `<div class="ph"><div><h1>Clients</h1><p>Businesses whose deal is done, each with its project, files, payments and notes.</p></div><button class="btn ink" type="button" id="cadd">${I('plus')}Add client</button></div>
+  ${cl.id ? '<p class="muted" style="margin-bottom:14px">That client was removed, or its deal is no longer marked done.</p>' : ''}
+  ${all.length ? `<div class="filt"><input type="search" id="cq" aria-label="Search clients" placeholder="Search clients" value="${esc(cl.q)}" style="max-width:270px;height:32px">${owed ? `<span class="muted small">${rs(owed)} still to be paid in total</span>` : ''}</div>` : ''}<div id="clist"></div>`;
+};
+function drawClients() {
+  const box = $('#clist'); if (!box) return; const q = cl.q.trim().toLowerCase(), v = clients().filter(l => !q || [l.c, l.n, l.ph, l.e, l.t, l.ci].join(' ').toLowerCase().includes(q));
+  box.innerHTML = `<div class="card">${v.map(l => { const m = cmoney(l), open = ctasks(l).filter(t => t.s !== 'done').length;
+    return `<a class="cr" href="#clients/${l.id}"><span class="t"><b>${esc(lname(l))}</b><small>${[l.t, l.ci].filter(Boolean).map(esc).join(' · ') || 'Client'}</small></span><span class="cs"><small>Open tasks</small>${open}</span><span class="cs"><small>Received</small>${rs(m.got)}</span><span class="cs"><small>Still to pay</small>${l.val ? (m.left ? `<span class="cdue">${rs(m.left)}</span>` : 'Paid') : '–'}</span>${av(l.owner)}</a>` }).join('') || (q ? empty('No clients match.', 'Try another name.') : empty('No clients yet.', 'When you mark a lead as Deal done, it appears here with its own project.'))}</div>`;
+}
+function clientPage(l) {
+  const m = cmoney(l), ps = cproj(l), free = S.projects.filter(p => !p.lead), files = l.files || [], wa = waNo(l.ph), pc = l.val ? Math.min(100, Math.round(m.got / l.val * 100)) : 0;
+  return `<a class="back" href="#clients">← All clients</a>
+  <div class="ph"><div><h1>${esc(lname(l))}</h1><p>${[l.t, l.c && l.n, l.ci, l.owner && PEOPLE[l.owner] && 'handled by ' + PEOPLE[l.owner].name].filter(Boolean).map(esc).join(' · ')}</p></div><div class="dact">${l.ph ? `<a class="btn" href="tel:${esc(String(l.ph).replace(/[^\d+]/g, ''))}">Call</a>` : ''}${wa.length > 9 ? `<a class="btn" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${l.e ? `<a class="btn" href="mailto:${esc(l.e)}">Email</a>` : ''}<button type="button" class="btn" id="cedit">Edit details</button></div></div>
+  <div class="g2 cg"><div class="stack">
+   ${ps.map(p => { const ts = S.tasks.filter(t => t.pj === p.id), open = ts.filter(t => t.s !== 'done'), n = ts.length - open.length, k = ts.length ? Math.round(n / ts.length * 100) : 0;
+    return `<div class="card"><div class="hd"><h3>Project: ${esc(p.name)}</h3><button type="button" class="btn sm" data-ctask="${p.id}">${I('plus')}Add task</button></div>${ts.length ? `<div class="bd cpr"><div class="prog"><i style="width:${k}%"></i></div><small class="muted">${n} of ${ts.length} tasks done</small></div>` : ''}<div>${open.slice(0, 6).map(trow).join('') || (ts.length ? empty('Every task is done.', 'Add another when there is more to do.') : empty('No tasks yet.', 'Add the first thing to do for this client.'))}</div>${ts.length ? `<div class="cmore"><button type="button" class="btn ghost sm" data-cgo="${p.id}">${open.length > 6 ? `See all ${open.length} open tasks` : 'Open in Tasks'}</button></div>` : ''}</div>` }).join('')}
+   ${ps.length ? '' : `<div class="card"><div class="hd"><h3>Project</h3></div><div class="bd stack"><p class="muted">This client has no project yet. Tasks and payments are kept in its project.</p><div class="dact"><button type="button" class="btn sm ink" id="cnewp">${I('plus')}Start a project</button>${free.length ? `<select id="clinkp" aria-label="Use a project you already have" style="width:auto;height:30px"><option value="">Or use one you have…</option>${free.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>` : ''}</div></div></div>`}
+   <div class="card"><div class="hd"><h3>Payments</h3>${ps.length ? `<button type="button" class="btn sm" id="cpay">${I('plus')}Add payment</button>` : ''}</div>
+    <div class="cpay"><div><small>Deal amount</small>${l.val ? `<b>${rs(l.val)}</b>` : ''}<button type="button" class="btn ghost sm" id="cval">${l.val ? 'Change' : 'Set amount'}</button></div><div><small>Received</small><b class="mon-in">${rs(m.got)}</b></div><div><small>Still to pay</small><b>${l.val ? rs(m.left) : '–'}</b></div></div>
+    ${l.val ? `<div class="bd cpr"><div class="prog"><i style="width:${pc}%"></i></div></div>` : ''}
+    <div>${m.list.map(e => `<button type="button" class="li" data-cmon="${e.id}"><span class="t"><b>${esc(e.desc || e.cat)}</b><small>${fmt(e.d)} · ${esc(e.m || e.cat)}</small></span><b class="mon-in">+${rs(e.amt)}</b></button>`).join('') || empty('No payments yet.', 'They show up in Money too.')}</div>${m.spent ? `<p class="muted small cspent">${rs(m.spent)} spent on this client so far.</p>` : ''}</div>
+   <div class="card"><div class="hd"><h3>Files</h3><button type="button" class="btn sm" id="cfb">${I('upload')}Add files</button></div><input type="file" id="cfile" multiple hidden><div>${files.map(f => `<div class="li">${I('file')}<span class="t"><b><a href="/api/files/${esc(f.id)}" target="_blank" rel="noopener">${esc(f.name)}</a></b><small>${kb(f.size)}</small></span><button type="button" class="btn ghost sm" data-cfx="${esc(f.id)}" aria-label="Remove ${esc(f.name)}">${I('trash')}</button></div>`).join('') || empty('No files yet.', 'Add the agreement, logo or anything they send. Up to 4 MB each.')}</div></div>
+  </div><div class="stack">
+   <div class="card"><div class="hd"><h3>Notes</h3><span class="muted small" id="cnst"></span></div><div class="bd"><textarea id="cnotes" aria-label="Notes" maxlength="5000" rows="6" placeholder="What they want, what was promised, who decides">${esc(l.notes || '')}</textarea></div></div>
+   <div class="card"><div class="bd" id="ccalls">${callBox(l)}</div></div>
+  </div></div>`;
+}
+A.clients = () => {
+  const l = cl.id && S.leads.find(x => x.id === cl.id);
+  if (!l) { drawClients(); $('#cadd').onclick = () => openLead(null, 'Won'); if ($('#cq')) $('#cq').oninput = e => { cl.q = e.target.value; drawClients() }; return }
+  const here = () => location.hash === '#clients/' + l.id, redraw = () => { if (here()) { const y = $('#mn').scrollTop, w = scrollY; go(); $('#mn').scrollTop = y; scrollTo(0, w) } }, set = async (ch, msg) => { Object.assign(S.leads.find(x => x.id === l.id), await api('PATCH', 'leads/' + l.id, ch)); toast(msg); redraw() };
+  const calls = callsOn($('#ccalls'), l.id); cl.dirty = () => here() && calls.dirty();
+  $('#cedit').onclick = () => openLead(l.id);
+  $$('[data-ctask]').forEach(b => b.onclick = () => openTask(null, { id: null, t: '', s: 'todo', p: 2, a: ME.id, d: '', l: '', pj: b.dataset.ctask, desc: '', img: [] }));
+  $$('[data-cgo]').forEach(b => b.onclick = () => { ui.pj = b.dataset.cgo; location.hash = 'tasks' });
+  $$('[data-cmon]').forEach(b => b.onclick = () => openMoney(S.money.find(e => e.id === b.dataset.cmon)));
+  if ($('#cpay')) $('#cpay').onclick = () => openMoney(null, 'income', { pj: cproj(l)[0].id });
+  if ($('#cnewp')) $('#cnewp').onclick = async () => { try { S.projects.push(await api('POST', 'projects', { name: lname(l).slice(0, 120), color: PCOL[S.projects.length % PCOL.length], lead: l.id })); index(); toast('Project started'); redraw() } catch (e) { fail(e) } };
+  if ($('#clinkp')) $('#clinkp').onchange = async e => { const p = S.projects.find(x => x.id === e.target.value); if (!p) return; try { await api('PATCH', 'projects/' + p.id, { lead: l.id }); p.lead = l.id; toast('Project linked'); redraw() } catch (er) { fail(er) } };
+  $('#cval').onclick = () => { const s = prompt(`Deal amount for ${lname(l)}, in rupees`, l.val || ''); if (s === null) return; const v = s.trim() ? Number(s.replace(/[₹,\s]/g, '')) : 0; if (!(v >= 0 && v < 1e10)) return toast('Enter an amount, like 25000'); set({ val: Math.round(v * 100) / 100 }, 'Deal amount saved').catch(fail) };
+  $('#cfb').onclick = () => $('#cfile').click();
+  $('#cfile').onchange = async e => { const list = [...e.target.files]; e.target.value = ''; if (!list.length) return; const b = $('#cfb'); b.disabled = true; b.textContent = 'Uploading…'; const ids = [];
+    for (const f of list) try { ids.push((await upload(f, 'client-file')).id) } catch (er) { fail(er) }
+    try { if (ids.length) await set({ files: [...(S.leads.find(x => x.id === l.id).files || []).map(f => f.id), ...ids] }, plural(ids.length, 'file', 'files') + ' added') } catch (er) { fail(er) } if (b.isConnected) redraw() };
+  $$('[data-cfx]').forEach(b => b.onclick = () => { const f = (l.files || []).find(x => x.id === b.dataset.cfx); if (confirm(`Remove ${f.name}? This can't be undone.`)) set({ files: l.files.filter(x => x !== f).map(x => x.id) }, 'File removed').catch(fail) });
+  $('#cnotes').oninput = e => { const v = e.target.value; $('#cnst').textContent = 'Saving…'; later('client-' + l.id, async () => { await api('PATCH', 'leads/' + l.id, { notes: v.trim() }); const x = S.leads.find(y => y.id === l.id); if (x) x.notes = v.trim(); if (here() && $('#cnst')) $('#cnst').textContent = 'Saved' }) };
+};
+
+/* What the morning summary says to this person: their tasks, the leads they should call, and new website enquiries. */
+function dayText() {
+  const t = S.tasks.filter(x => x.s !== 'done' && x.a === ME.id && x.d), due = t.filter(x => x.d === dd(0)).length, late = t.filter(x => x.d < dd(0)).length, calls = callsToday().length, enq = S.leads.filter(l => webLead(l) && l.st === 'New').length;
+  return [due && plural(due, 'task', 'tasks') + ' due', late && `${late} overdue`, calls && plural(calls, 'lead', 'leads') + ' to call', enq && plural(enq, 'new enquiry', 'new enquiries')].filter(Boolean).join(', ');
+}
+const callsToday = () => S.leads.filter(l => toCall(l) && (!l.owner || l.owner === ME.id)).sort((a, b) => a.nx.localeCompare(b.nx));
+async function sendMorning() {
+  if (push.state !== 'on') { location.hash = 'inbox'; return toast('Turn on notifications here first') }
+  if (!dayText()) return toast('Nothing needs you today, so there is no summary to send');
+  try { await api('POST', 'push/morning'); toast('Sent to your phone and other devices') } catch (e) { fail(e) }
 }
 
 /* ---------- Settings ---------- */
@@ -1457,9 +1572,9 @@ A.money = () => {
   };
   drawMoney();
 };
-function openMoney(e, kind) {
+function openMoney(e, kind, set) {
   const isNew = !e, ro = !isNew && !canMoney(e);
-  const m = e ? { ...e } : { k: kind, amt: '', d: iso(new Date()), cat: '', desc: '', who: ME.id, m: 'UPI', pj: '', rc: '', rn: '' };
+  const m = e ? { ...e } : { k: kind, amt: '', d: iso(new Date()), cat: '', desc: '', who: ME.id, m: 'UPI', pj: '', rc: '', rn: '', ...set };
   const opt = (pairs, cur) => pairs.map(([k, n]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
   const catOpts = () => { const list = [...S.moneyCategories[m.k]]; if (m.cat && !list.includes(m.cat)) list.unshift(m.cat); return opt([['', 'Choose…'], ...list.map(c => [c, c])], m.cat) };
   $('#peek').classList.remove('wide');
@@ -1497,10 +1612,10 @@ function openMoney(e, kind) {
       if (isNew) S.money.unshift(saved); else S.money[S.money.findIndex(x => x.id === e.id)] = saved;
       S.money.sort((a, b) => b.d.localeCompare(a.d) || String(b.at).localeCompare(String(a.at)));
       if (isNew && ui.mm && monthKey(saved.d) !== ui.mm) ui.mm = monthKey(saved.d);
-      toast(isNew ? (saved.k === 'income' ? 'Money in recorded' : 'Expense recorded') : 'Entry updated'); close(); if (location.hash === '#money') go();
+      toast(isNew ? (saved.k === 'income' ? 'Money in recorded' : 'Expense recorded') : 'Entry updated'); close(); if (/^#(money|clients)/.test(location.hash)) go();
     } catch (er) { fail(er); $('#msave').disabled = false }
   };
-  const del = $('#mdel'); if (del) del.onclick = async () => { if (!confirm(`Delete this ${e.k === 'income' ? 'money in' : 'expense'} of ${rs(e.amt)}? This can't be undone.`)) return; try { await api('DELETE', 'money/' + e.id); S.money = S.money.filter(x => x.id !== e.id); toast('Entry deleted'); close(); if (location.hash === '#money') go() } catch (er) { fail(er) } };
+  const del = $('#mdel'); if (del) del.onclick = async () => { if (!confirm(`Delete this ${e.k === 'income' ? 'money in' : 'expense'} of ${rs(e.amt)}? This can't be undone.`)) return; try { await api('DELETE', 'money/' + e.id); S.money = S.money.filter(x => x.id !== e.id); toast('Entry deleted'); close(); if (/^#(money|clients)/.test(location.hash)) go() } catch (er) { fail(er) } };
   $('#peek').classList.add('on'); $('#scrim').classList.add('on'); (isNew ? $('#mamt') : $('#px')).focus();
 }
 
