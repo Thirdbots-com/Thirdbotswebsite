@@ -869,7 +869,7 @@ A.clients = () => {
   $$('[data-cgo]').forEach(b => b.onclick = () => { ui.pj = b.dataset.cgo; location.hash = 'tasks' });
   $$('[data-cmon]').forEach(b => b.onclick = () => openMoney(S.money.find(e => e.id === b.dataset.cmon)));
   if ($('#cpay')) $('#cpay').onclick = () => openMoney(null, 'income', { pj: cproj(l)[0].id });
-  if ($('#cnewp')) $('#cnewp').onclick = async () => { try { S.projects.push(await api('POST', 'projects', { name: lname(l).slice(0, 120), color: PCOL[S.projects.length % PCOL.length], lead: l.id })); index(); toast('Project started'); redraw() } catch (e) { fail(e) } };
+  if ($('#cnewp')) $('#cnewp').onclick = async () => { try { S.projects.push(await api('POST', 'projects', { name: lname(l).slice(0, 80), color: PCOL[S.projects.length % PCOL.length], lead: l.id })); index(); toast('Project started'); redraw() } catch (e) { fail(e) } };
   if ($('#clinkp')) $('#clinkp').onchange = async e => { const p = S.projects.find(x => x.id === e.target.value); if (!p) return; try { await api('PATCH', 'projects/' + p.id, { lead: l.id }); p.lead = l.id; toast('Project linked'); redraw() } catch (er) { fail(er) } };
   $('#cval').onclick = () => { const s = prompt(`Deal amount for ${lname(l)}, in rupees`, l.val || ''); if (s === null) return; const v = s.trim() ? Number(s.replace(/[₹,\s]/g, '')) : 0; if (!(v >= 0 && v < 1e10)) return toast('Enter an amount, like 25000'); set({ val: Math.round(v * 100) / 100 }, 'Deal amount saved').catch(fail) };
   $('#cfb').onclick = () => $('#cfile').click();

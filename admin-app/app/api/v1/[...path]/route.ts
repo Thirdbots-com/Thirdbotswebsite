@@ -10,6 +10,7 @@ import * as D from '@/lib/data';
 import * as P from '@/lib/push';
 import * as C from '@/lib/chat';
 import * as Y from '@/lib/daily';
+import * as L from '@/lib/clients';
 
 type Ctx = { me: Member; body: any; params: string[]; url: URL };
 type Handler = (c: Ctx) => Promise<unknown>;
@@ -36,6 +37,9 @@ const routes: RouteDef[] = [
   ['POST', 'leads', 'member', ({ me, body }) => D.createLead(me, body)],
   ['POST', 'leads/import', 'member', ({ me, body }) => D.importLeads(me, body)],
   ['PATCH', 'leads/:id', 'member', ({ me, body, params }) => D.updateLead(me, params[0], body)],
+  ['GET', 'leads/:id/calls', 'member', ({ params }) => L.listCalls(params[0])],
+  ['POST', 'leads/:id/calls', 'member', ({ me, body, params }) => L.addCall(me, params[0], body)],
+  ['DELETE', 'leads/:id/calls/:call', 'member', ({ me, params }) => L.deleteCall(me, params[0], params[1])],
   ['DELETE', 'leads/:id', 'member', ({ me, params }) => D.deleteLead(me, params[0])],
 
   ['POST', 'team', 'admin', ({ me, body }) => D.inviteMember(me, body)],
@@ -56,6 +60,7 @@ const routes: RouteDef[] = [
   ['POST', 'push', 'member', ({ me, body }) => P.subscribe(me, body)],
   ['POST', 'push/choose', 'member', ({ me, body }) => P.choosePush(me, body)],
   ['POST', 'push/off', 'member', ({ me, body }) => P.unsubscribe(me, body)],
+  ['POST', 'push/morning', 'member', ({ me }) => L.sendMyDay(me)],
   ['POST', 'push/test', 'member', ({ me }) => P.sendTest(me)],
 
   ['POST', 'docs', 'member', ({ me, body }) => D.createDoc(me, body)],

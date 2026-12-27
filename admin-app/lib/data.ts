@@ -96,7 +96,8 @@ async function checkTaskImages(ids: string[], keep: string[] = []) {
       and not exists (select 1 from public.money_entries e where e.receipt_id = f.id)
       and not exists (select 1 from public.ideas i where f.id = any(i.images) or f.id = any(i.attachments))
       and not exists (select 1 from public.chat_messages c where f.id = any(c.images))
-      and not exists (select 1 from public.daily_items y where y.file_id = f.id or f.id = any(y.attachments))`;
+      and not exists (select 1 from public.daily_items y where y.file_id = f.id or f.id = any(y.attachments))
+      and not exists (select 1 from public.leads z where f.id = any(z.files))`;
   if (ok.length !== new Set(added).size) throw new HttpError(400, 'One of the images could not be found. Add it again.');
 }
 
@@ -202,19 +203,22 @@ export async function addComment(me: Member, number: number, body: string) {
 
 /* ---------------- projects ---------------- */
 
-export async function createProject(me: Member, raw: { name: string; color?: string; target_date?: string }) {
-  const v = z.object({ name: z.string().trim().min(1).max(80), color: z.string().regex(/^#[0-9a-f]{6}$/i).optional(), target_date: dateStr.optional() }).parse(raw);
-  const [r] = await sql`insert into public.projects (name, color, target_date, lead_id, created_by)
-    values (${v.name}, ${v.color ?? '#141413'}, ${v.target_date || null}, ${me.id}, ${me.id}) returning id, name, color, status, target_date, created_by`;
+export async function createProject(me: Member, raw: unknown) {
+  const v = z.object({ name: z.string().trim().min(1).max(80), color: z.string().regex(/^#[0-9a-f]{6}$/i).optional(), target_date: dateStr.optional(), lead: uuidOrEmpty.optional() }).parse(raw);
+  if (v.lead) await getLead(v.lead);
+  const [r] = await sql`insert into public.projects (name, color, target_date, lead_id, created_by, client_id)
+    values (${v.name}, ${v.color ?? '#141413'}, ${v.target_date || null}, ${me.id}, ${me.id}, ${v.lead || null}) returning id, name, color, status, target_date, created_by, coalesce(client_id::text, '') as lead`;
   await logActivity(me.id, 'created', 'project', r.id, { name: v.name });
   return r;
 }
 
 export async function updateProject(me: Member, id: string, raw: Record<string, unknown>) {
-  const v = z.object({ name: z.string().trim().min(1).max(80), color: z.string().regex(/^#[0-9a-f]{6}$/i), status: z.enum(['active', 'paused', 'done', 'archived']), target_date: dateStr }).partial().parse(raw);
+  const v = z.object({ name: z.string().trim().min(1).max(80), color: z.string().regex(/^#[0-9a-f]{6}$/i), status: z.enum(['active', 'paused', 'done', 'archived']), target_date: dateStr, lead: uuidOrEmpty }).partial().parse(raw);
+  if (v.lead) await getLead(v.lead);
   const [r] = await sql`update public.projects set name = coalesce(${v.name ?? null}, name), color = coalesce(${v.color ?? null}, color),
-      status = coalesce(${v.status ?? null}, status), target_date = case when ${v.target_date === undefined} then target_date else ${v.target_date || null}::date end
-    where id = ${id} returning id, name, color, status, target_date`;
+      status = coalesce(${v.status ?? null}, status), target_date = case when ${v.target_date === undefined} then target_date else ${v.target_date || null}::date end,
+      client_id = case when ${v.lead === undefined} then client_id else ${v.lead || null}::uuid end
+    where id = ${id} returning id, name, color, status, target_date, coalesce(client_id::text, '') as lead`;
   if (!r) throw new HttpError(404, 'Project not found.');
   await logActivity(me.id, 'updated', 'project', id, { name: r.name });
   return r;
@@ -257,14 +261,20 @@ const leadOut = (l: Record<string, any>) => ({
   id: l.id as string, src: l.source as string, n: l.name as string, c: (l.company as string) ?? '', e: (l.email as string) ?? '', ph: (l.phone as string) ?? '',
   t: (l.business_type as string) ?? '', ci: (l.city as string) ?? '', s: (l.service as string) ?? '', w: (l.timing as string) ?? '', st: LEAD_STATUS_OUT[l.status], d: day(l.created_at),
   m: (l.message as string) ?? '', notes: (l.notes as string) ?? '', owner: (l.owner_id as string) ?? '', by: (l.created_by as string) ?? '',
+  /** The day to call again, the latest call, the deal amount and the client's files. */
+  nx: l.next_call ? ymd(l.next_call) : '', lc: (l.last_call as { by: string; at: string; res: string } | null) ?? null, val: Number(l.deal_value ?? 0), files: (l.file_list as { id: string; name: string; size: number }[] | null) ?? [],
 });
-
-/** The newest 500 website leads, and every sales lead. */
-export async function listLeads() {
-  const rows = await sql`(select * from public.leads where source = 'website' order by created_at desc limit 500)
-    union all (select * from public.leads where source <> 'website' order by created_at desc limit ${MAX_SALES_LEADS})`;
+/** One lead, or the newest 500 website leads and every sales lead, each with its latest call and its files' names. */
+async function leadRows(id: string | null) {
+  const rows = await sql`select l.*,
+      (select json_build_object('by', coalesce(c.member_id::text, ''), 'at', c.created_at, 'res', c.result) from public.lead_calls c where c.lead_id = l.id order by c.created_at desc limit 1) as last_call,
+      case when cardinality(l.files) > 0 then (select json_agg(json_build_object('id', f.id, 'name', f.name, 'size', f.size) order by array_position(l.files, f.id)) from public.files f where f.id = any(l.files)) end as file_list
+    from ((select * from public.leads where ${id}::uuid is null and source = 'website' order by created_at desc limit 500)
+      union all (select * from public.leads where ${id}::uuid is null and source <> 'website' order by created_at desc limit ${MAX_SALES_LEADS})
+      union all (select * from public.leads where id = ${id}::uuid)) l`;
   return rows.map(leadOut);
 }
+export const listLeads = () => leadRows(null);
 
 const line = (max: number) => z.string().trim().max(max);
 const LeadInput = z.object({
@@ -298,6 +308,7 @@ export async function createLead(me: Member, raw: unknown) {
   if (!v.c && !v.n) throw new HttpError(400, 'Enter the business name.');
   await checkOwner(v.owner);
   const [l] = await insertLeads(me, 'manual', [v]);
+  if (l.st === 'Won') await startClient(me, l);
   await logActivity(me.id, 'added', 'lead', l.id, { name: l.c || l.n });
   return l;
 }
@@ -319,30 +330,63 @@ export async function importLeads(me: Member, raw: unknown) {
   return out;
 }
 
-const findLead = async (id: string) => {
-  const [l] = z.string().uuid().safeParse(id).success ? await sql`select * from public.leads where id = ${id}` : [];
+export async function getLead(id: string) {
+  const [l] = z.string().uuid().safeParse(id).success ? await leadRows(id) : [];
   if (!l) throw new HttpError(404, 'Lead not found.');
-  return leadOut(l);
-};
+  return l;
+}
+
+/** A lead whose deal is done is a client. It gets a project of its own, unless it has one. */
+async function startClient(me: Member, l: { id: string; c: string; n: string }) {
+  const name = (l.c || l.n).slice(0, 80);
+  const [p] = await sql`insert into public.projects (name, color, lead_id, created_by, client_id)
+    select ${name}, '#a0603a', ${me.id}::uuid, ${me.id}::uuid, ${l.id}::uuid where not exists (select 1 from public.projects where client_id = ${l.id}::uuid) returning id`;
+  if (p) await logActivity(me.id, 'created', 'project', p.id, { name });
+}
+
+/** New files on a client must be this person's fresh uploads that nothing else uses, so removing one can't delete anything else. */
+async function checkClientFiles(me: Member, ids: string[], keep: string[]) {
+  const added = [...new Set(ids.filter((x) => !keep.includes(x)))];
+  if (!added.length) return;
+  const ok = await sql`select f.id from public.files f
+    where f.id = any(${added}::uuid[]) and f.created_by = ${me.id} and f.mime not like 'audio/%'
+      and not exists (select 1 from public.docs d where d.file_id = f.id)
+      and not exists (select 1 from public.money_entries e where e.receipt_id = f.id)
+      and not exists (select 1 from public.tasks t where f.id = any(t.images))
+      and not exists (select 1 from public.ideas i where f.id = any(i.images) or f.id = any(i.attachments))
+      and not exists (select 1 from public.chat_messages c where f.id = any(c.images))
+      and not exists (select 1 from public.daily_items y where y.file_id = f.id or f.id = any(y.attachments))
+      and not exists (select 1 from public.leads z where f.id = any(z.files))`;
+  if (ok.length !== added.length) throw new HttpError(400, 'One of the files could not be found. Add it again.');
+}
+
+const LeadChange = LeadInput.extend({ val: z.number().min(0).max(1e10), files: z.array(z.string().uuid()).max(50, 'A client can have up to 50 files.') }).partial();
 
 export async function updateLead(me: Member, id: string, raw: unknown) {
-  const cur = await findLead(id), v = LeadInput.parse(raw ?? {}), x = { ...cur, ...v };
+  const cur = await getLead(id), v = LeadChange.parse(raw ?? {}), x = { ...cur, ...v }, had = cur.files.map((f) => f.id), files = [...new Set(v.files ?? had)];
   if (!x.c && !x.n) throw new HttpError(400, 'Enter the business name.');
   if (v.owner !== cur.owner) await checkOwner(v.owner);
+  await checkClientFiles(me, files, had);
   const [r] = await sql`update public.leads set name = ${x.n}, company = ${x.c || null}, email = ${x.e || null}, phone = ${x.ph || null}, business_type = ${x.t || (cur.src === 'website' ? null : 'Other')},
-      city = ${x.ci || null}, notes = ${x.notes || null}, status = ${LEAD_STATUS[x.st]}, owner_id = ${x.owner || null}
-    where id = ${id} returning *`;
+      city = ${x.ci || null}, notes = ${x.notes || null}, status = ${LEAD_STATUS[x.st]}, owner_id = ${x.owner || null}, deal_value = ${x.val || null},
+      files = case when ${v.files === undefined} then files else ${files}::uuid[] end
+    where id = ${id} returning id`;
   if (!r) throw new HttpError(404, 'Lead not found.');
-  await logActivity(me.id, 'updated', 'lead', id, { name: x.c || x.n, status: v.st });
-  return leadOut(r);
+  const gone = had.filter((f) => !files.includes(f));
+  if (gone.length) await sql`delete from public.files where id = any(${gone}::uuid[])`;
+  if (x.st === 'Won' && cur.st !== 'Won') await startClient(me, x);
+  // Notes save by themselves while someone types, so they don't fill up Recent activity.
+  if (Object.keys(v).some((k) => k !== 'notes')) await logActivity(me.id, 'updated', 'lead', id, { name: x.c || x.n, status: v.st });
+  return getLead(id);
 }
 
 /** Sales leads only: what people sent from the website is kept. */
 export async function deleteLead(me: Member, id: string) {
-  const cur = await findLead(id);
+  const cur = await getLead(id);
   if (cur.src === 'website') throw new HttpError(403, 'Website leads are kept. Mark it Rejected instead.');
   if (cur.by !== me.id && !canAct(me, 'editor')) throw new HttpError(403, 'Only the person who added this lead, or an editor or admin, can delete it.');
   await sql`delete from public.leads where id = ${id}`;
+  if (cur.files.length) await sql`delete from public.files where id = any(${cur.files.map((f) => f.id)}::uuid[])`;
   await logActivity(me.id, 'deleted', 'lead', id, { name: cur.c || cur.n });
 }
 
@@ -672,7 +716,8 @@ async function checkIdeaFiles(ids: string[], keep: string[], kind: 'image' | 'pd
       and not exists (select 1 from public.tasks t where f.id = any(t.images))
       and not exists (select 1 from public.ideas i where f.id = any(i.images) or f.id = any(i.attachments))
       and not exists (select 1 from public.chat_messages c where f.id = any(c.images))
-      and not exists (select 1 from public.daily_items y where y.file_id = f.id or f.id = any(y.attachments))`;
+      and not exists (select 1 from public.daily_items y where y.file_id = f.id or f.id = any(y.attachments))
+      and not exists (select 1 from public.leads z where f.id = any(z.files))`;
   if (ok.length !== new Set(added).size) throw new HttpError(400, `One of the ${kind === 'pdf' ? 'PDFs' : 'images'} could not be found. Add it again.`);
 }
 
@@ -803,7 +848,7 @@ export async function recordEvent(raw: unknown, country: string | null) {
 export async function loadState(me: Member) {
   const [team, projects, tasks, settings, leads, checkins, inbox, activity, docs, money, ideas] = await Promise.all([
     listTeam(),
-    sql`select id, name, color, status, target_date, created_by from public.projects where status <> 'archived' order by created_at`,
+    sql`select id, name, color, status, target_date, created_by, coalesce(client_id::text, '') as lead from public.projects where status <> 'archived' order by created_at`,
     listTasks(),
     getSettingsFlat(),
     listLeads(),

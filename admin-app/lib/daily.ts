@@ -71,7 +71,8 @@ async function checkFiles(me: Member, ids: string[], keep: string[] = []) {
       and not exists (select 1 from public.tasks t where f.id = any(t.images))
       and not exists (select 1 from public.ideas i where f.id = any(i.images) or f.id = any(i.attachments))
       and not exists (select 1 from public.chat_messages c where f.id = any(c.images))
-      and not exists (select 1 from public.daily_items y where y.file_id = f.id or f.id = any(y.attachments))`;
+      and not exists (select 1 from public.daily_items y where y.file_id = f.id or f.id = any(y.attachments))
+      and not exists (select 1 from public.leads z where f.id = any(z.files))`;
   if (ok.length !== added.length) throw new HttpError(400, 'One of the files could not be found. Add it again.');
 }
 

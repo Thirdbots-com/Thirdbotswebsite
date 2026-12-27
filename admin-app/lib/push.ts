@@ -43,22 +43,24 @@ export async function pushKey() {
   return { key: (await keys()).publicKey };
 }
 
+const choices = (r: Record<string, unknown>) => ({ tasks: r.tasks as boolean, chat: r.chat as boolean, morning: r.morning as boolean });
+
 /** Registers this device and returns what it is told about. If someone else used it before, it now belongs to the person signed in, and their choices are cleared. */
 export async function subscribe(me: Member, raw: unknown) {
   const v = Subscription.parse(raw);
   const [r] = await sql`insert into public.push_subscriptions as s (endpoint, member_id, p256dh, auth) values (${v.endpoint}, ${me.id}, ${v.keys.p256dh}, ${v.keys.auth})
     on conflict (endpoint) do update set member_id = excluded.member_id, p256dh = excluded.p256dh, auth = excluded.auth,
-      tasks = s.tasks or s.member_id <> excluded.member_id, chat = s.chat or s.member_id <> excluded.member_id
-    returning tasks, chat`;
-  return { tasks: r.tasks as boolean, chat: r.chat as boolean };
+      tasks = s.tasks or s.member_id <> excluded.member_id, chat = s.chat or s.member_id <> excluded.member_id, morning = s.morning or s.member_id <> excluded.member_id
+    returning tasks, chat, morning`;
+  return choices(r);
 }
 
 /** Chooses what this device is told about. */
 export async function choosePush(me: Member, raw: unknown) {
-  const v = z.object({ endpoint: Endpoint, tasks: z.boolean(), chat: z.boolean() }).parse(raw);
-  const [r] = await sql`update public.push_subscriptions set tasks = ${v.tasks}, chat = ${v.chat} where endpoint = ${v.endpoint} and member_id = ${me.id} returning tasks, chat`;
+  const v = z.object({ endpoint: Endpoint, tasks: z.boolean(), chat: z.boolean(), morning: z.boolean().optional() }).parse(raw);
+  const [r] = await sql`update public.push_subscriptions set tasks = ${v.tasks}, chat = ${v.chat}, morning = coalesce(${v.morning ?? null}, morning) where endpoint = ${v.endpoint} and member_id = ${me.id} returning tasks, chat, morning`;
   if (!r) throw new HttpError(404, 'Notifications are off for this device. Turn them on again.');
-  return { tasks: r.tasks as boolean, chat: r.chat as boolean };
+  return choices(r);
 }
 
 export async function unsubscribe(me: Member, raw: unknown) {
@@ -68,15 +70,15 @@ export async function unsubscribe(me: Member, raw: unknown) {
 
 /** Sends to the devices of one active team member that want this kind of alert, going by its tag. Returns how many accepted it. Devices that are gone are forgotten. */
 export async function sendPush(memberId: string, alert: Alert) {
-  const chat = alert.tag.startsWith('chat'), task = alert.tag.startsWith('task-');
+  const chat = alert.tag.startsWith('chat'), task = alert.tag.startsWith('task-'), morning = alert.tag === 'morning';
   const devices = await sql`select s.endpoint, s.p256dh, s.auth from public.push_subscriptions s
     join public.team_members m on m.id = s.member_id where s.member_id = ${memberId} and m.active
-      and (s.chat or not ${chat}::boolean) and (s.tasks or not ${task}::boolean)`;
+      and (s.chat or not ${chat}::boolean) and (s.tasks or not ${task}::boolean) and (s.morning or not ${morning}::boolean)`;
   if (!devices.length) return 0;
   const vapidDetails = { subject: 'https://team.thirdbots.com', ...(await keys()) };
   const sent = await Promise.all(devices.map(async (d) => {
     try {
-      await webpush.sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } }, JSON.stringify(alert), { vapidDetails, TTL: 7 * 86400, urgency: 'high', timeout: 10000 });
+      await webpush.sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } }, JSON.stringify(alert), { vapidDetails, TTL: alert.tag.startsWith('morning') ? 43200 : 7 * 86400, /* yesterday's summary is no use today */ urgency: 'high', timeout: 10000 });
       return 1;
     } catch (e) {
       const status = (e as { statusCode?: number }).statusCode;

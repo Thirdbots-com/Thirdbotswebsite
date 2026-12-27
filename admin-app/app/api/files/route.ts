@@ -3,7 +3,7 @@
  * "doc" makes a doc from a PDF, Markdown or text file; "receipt" stores a receipt for Money;
  * "task-image" stores a screenshot or photo for a task; "idea-image" and "idea-pdf" store an idea's images and PDFs;
  * "chat-image" and "chat-voice" store an image and a voice note for a chat message; "task-voice" stores a voice note for a task;
- * "daily-file" puts a file in a Daily notes folder; "daily-att" stores a file for a daily note.
+ * "daily-file" puts a file in a Daily notes folder; "daily-att" and "client-file" store a file for a daily note and for a client.
  */
 import { NextResponse, type NextRequest } from 'next/server';
 import { HttpError, requireMember } from '@/lib/member';
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
     if (purpose === 'chat-voice' || purpose === 'task-voice') return NextResponse.json(await D.saveVoiceNote(me, upload));
     if (purpose === 'idea-pdf') return NextResponse.json(await D.saveIdeaPdf(me, upload));
     if (purpose === 'daily-file') return NextResponse.json(await createDailyFile(me, upload, String(form.get('folder') ?? '')));
-    if (purpose === 'daily-att') return NextResponse.json(await saveDailyAttachment(me, upload));
+    if (purpose === 'daily-att' || purpose === 'client-file') return NextResponse.json(await saveDailyAttachment(me, upload));
     throw new HttpError(400, 'Unknown upload.');
   } catch (e) {
     if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status });
