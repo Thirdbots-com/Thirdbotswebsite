@@ -1181,13 +1181,20 @@ async function shrinkImg(f) {
     return blob && blob.size < f.size ? new File([blob], f.name.replace(/\.\w+$/, '') + '.webp', { type: 'image/webp' }) : f;
   } catch (_) { return f }
 }
-/** Full-size view of a task's images: arrows move between them, Escape or a click closes it. */
+/** Copies a shown image, as PNG because that is what every app can paste. The picture is handed over as a promise: Safari only allows copying straight from the tap. */
+async function copyImg(img) {
+  if (!navigator.clipboard?.write || !window.ClipboardItem) throw new Error('This browser can’t copy images. Use Download instead.');
+  const png = (async () => { await img.decode(); const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0); return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('empty')), 'image/png')) })();
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]) } catch (e) { console.error(e); throw new Error('The image could not be copied. Use Download instead.') }
+}
+/** Full-size view of images, with Copy and Download: arrows move between them, Escape or a click closes it. */
 function viewImg(ids, i) {
   let box = $('#imgview'); if (!box) { box = document.createElement('div'); box.id = 'imgview'; box.className = 'imgview'; document.body.append(box) }
-  const show = () => { box.innerHTML = `<img src="/api/files/${esc(ids[i])}" alt="Image ${i + 1} of ${ids.length}"><div class="lbar"><span>${i + 1} / ${ids.length}</span><a href="/api/files/${esc(ids[i])}" target="_blank" rel="noopener">Open original</a><button type="button" aria-label="Close">${I('x')}</button></div>` };
+  const show = () => { box.innerHTML = `<img src="/api/files/${esc(ids[i])}" alt="Image ${i + 1} of ${ids.length}"><div class="lbar">${ids.length > 1 ? `<span>${i + 1} / ${ids.length}</span>` : ''}<button type="button" class="lb" data-copy>Copy</button><a class="lb" href="/api/files/${esc(ids[i])}?download=1" download>${I('down')}Download</a><a class="lb" href="/api/files/${esc(ids[i])}" target="_blank" rel="noopener">Open original</a><button type="button" data-shut aria-label="Close">${I('x')}</button></div>`;
+    const b = $('[data-copy]', box); b.onclick = async () => { b.disabled = true; try { await copyImg($('img', box)); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy' }, 2000) } catch (e) { fail(e) } b.disabled = false } };
   const key = e => { if (e.key === 'Escape') { e.stopPropagation(); end() } else if (e.key === 'ArrowRight' && i < ids.length - 1) { i++; show() } else if (e.key === 'ArrowLeft' && i > 0) { i--; show() } };
   const end = () => { box.classList.remove('on'); document.removeEventListener('keydown', key, true) };
-  box.onclick = e => { if (!e.target.closest('a')) end() };
+  box.onclick = e => { if (e.target.closest('[data-shut]') || !e.target.closest('.lbar')) end() };
   document.addEventListener('keydown', key, true); show(); box.classList.add('on');
 }
 const kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
