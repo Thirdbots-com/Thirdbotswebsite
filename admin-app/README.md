@@ -7,7 +7,7 @@ The team admin panel: tasks, team chat, daily notes, projects, ideas, docs, mone
 - **Database:** Neon project `raspy-hill-06648778`, branch `production` (`br-flat-haze-bif7v10o`), database `neondb`.
 - **Sign-in:** Neon Auth on the same branch. Email and password with a 6-digit email code, or Google.
 - **Who gets in:** only emails in the `team_members` table that are active. Admins invite people in Settings, Team access. Everyone else gets a "not on the team" page, even with a valid account. Invites can be a @thirdbots.com work email or a personal one (Gmail and so on).
-- **Roles:** Admin (everything, including access), Editor (also settings, and deleting other people's ideas, daily notes and sales leads), Member (tasks, chat, projects, docs, leads).
+- **Roles:** Admin (everything, including access), Editor (also settings, and deleting other people's ideas and sales leads), Member (tasks, chat, projects, docs, leads).
 - **Daily notes:** `lib/daily.ts`, table `daily_items`. Folders, written docs and files in one table; `parent_id` is the folder. Files live in `files`, like every other upload.
 - **Clients:** a client is a lead with status `won`, so its contact, calls and notes stay in one place. `projects.client_id` links its projects (`projects.lead_id` is the team member who leads a project), and its payments are the money entries of those projects.
 - **Calls and morning summary:** `lib/clients.ts`, tables `lead_calls` and `morning_sent`. Vercel opens `/api/cron/morning` daily at 03:00 UTC (8:30 in India; on the Hobby plan, any time in the hour after). It sends only between 8 and 11 am and once a day.

@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- database rows are untyped JSON-like records */
 /**
  * Daily notes: a shared drive of folders, written docs and uploaded files, kept by day.
- * Everyone on the team can read, add and edit. Deleting is for whoever added it, or an editor or admin.
+ * Everyone on the team can read, add and edit. Only whoever added something can delete it, admins included.
+ * The one exception: an admin can delete what someone who has left the team added, or it could never be cleared.
  */
 import { z } from 'zod';
 import { sql } from '@/lib/db';
@@ -26,7 +27,7 @@ const out = (r: Record<string, any>) => ({
   body: r.body as string,
   d: r.day as string,
   file: (r.file as { id: string; name: string; size: number; mime: string } | null) ?? null,
-  att: (r.att as { id: string; name: string; size: number; mime: string }[]) ?? [],
+  att: (r.att as { id: string; name: string; size: number; mime: string; by: string }[]) ?? [],
   by: (r.author_id as string) ?? '',
   at: r.created_at,
   up: r.updated_at,
@@ -38,7 +39,7 @@ async function rows(o: { id?: string; q?: string; full?: boolean }) {
   return (await sql`select i.id, i.kind, i.parent_id, i.name, case when ${!!o.full} then i.body else left(i.body, 240) end as body, to_char(i.day, 'YYYY-MM-DD') as day,
         i.author_id, i.created_at, i.updated_at,
         (select json_build_object('id', f.id, 'name', f.name, 'size', f.size, 'mime', f.mime) from public.files f where f.id = i.file_id) as file,
-        coalesce((select json_agg(json_build_object('id', f.id, 'name', f.name, 'size', f.size, 'mime', f.mime) order by a.n)
+        coalesce((select json_agg(json_build_object('id', f.id, 'name', f.name, 'size', f.size, 'mime', f.mime, 'by', coalesce(f.created_by::text, '')) order by a.n)
           from unnest(i.attachments) with ordinality a(fid, n) join public.files f on f.id = a.fid), '[]') as att
       from public.daily_items i
       where (${o.id ?? null}::uuid is null or i.id = ${o.id ?? null})
@@ -127,6 +128,13 @@ export async function createDailyFile(me: Member, f: Upload, folder: string) {
   return getDaily(r.id);
 }
 
+/** True when this person may delete everything these people added: it is all their own, or they are an admin and the others have left the team. */
+async function mayDelete(me: Member, authors: (string | null)[]) {
+  const others = [...new Set(authors.filter((x): x is string => !!x && x !== me.id))];
+  if (!others.length && !authors.includes(null)) return true;
+  return canAct(me, 'admin') && !(await sql`select 1 from public.team_members where id = any(${others}::uuid[]) and active`).length;
+}
+
 export async function updateDaily(me: Member, raw: string, body: unknown) {
   const cur = await getDaily(raw), v = Input.parse(body ?? {});
   // Folders stay where they were made, so one can never end up inside itself.
@@ -134,6 +142,9 @@ export async function updateDaily(me: Member, raw: string, body: unknown) {
   if (v.parent !== cur.p) await checkFolder(v.parent);
   const was = cur.att.map((a) => a.id), att = cur.k === 'note' && v.att ? [...new Set(v.att)] : was;
   await checkFiles(me, att, was);
+  // Taking a file out deletes it, so that is for the note's writer or whoever added the file.
+  const out = cur.att.filter((a) => !att.includes(a.id) && a.by !== me.id);
+  if (out.length && !(await mayDelete(me, [cur.by || null]))) throw new HttpError(403, 'Only the person who wrote this note, or who added the file, can remove it.');
   await sql`update public.daily_items set name = ${v.name ?? cur.n}, body = ${cur.k === 'note' ? v.body ?? cur.body : ''}, day = ${v.day ?? cur.d}::date,
       parent_id = ${v.parent === undefined ? cur.p : v.parent}, attachments = ${att}, updated_by = ${me.id} where id = ${cur.id}`;
   const gone = was.filter((x) => !att.includes(x));
@@ -146,8 +157,8 @@ export async function deleteDaily(me: Member, raw: string) {
   const cur = await getDaily(raw);
   const all = await sql`with recursive t as (select * from public.daily_items where id = ${cur.id} union all select c.* from public.daily_items c join t on c.parent_id = t.id)
     select id, file_id, attachments, author_id from t`;
-  if (!canAct(me, 'editor') && all.some((x) => x.author_id !== me.id)) {
-    throw new HttpError(403, cur.k === 'folder' && cur.by === me.id ? 'This folder has other people’s work in it, so an editor or admin has to delete it.' : 'Only the person who added this, or an editor or admin, can delete it.');
+  if (!(await mayDelete(me, all.map((x) => x.author_id)))) {
+    throw new HttpError(403, cur.k === 'folder' && cur.by === me.id ? 'This folder has other people’s work in it, so it can’t be deleted.' : 'Only the person who added this can delete it.');
   }
   const files = all.flatMap((x) => [x.file_id, ...((x.attachments as string[]) ?? [])]).filter(Boolean);
   await sql`delete from public.daily_items where id = ${cur.id}`;
