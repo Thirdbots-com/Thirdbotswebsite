@@ -351,6 +351,10 @@ details[open] p{animation:fadeup .5s cubic-bezier(.16,.84,.2,1) both}
 #wl .ok .tick svg{width:26px;height:26px}
 #wl.sent-ok .ok{display:block}#wl.sent-ok .fields{display:none}
 #wl form{position:relative}
+#vf{margin-top:22px;padding-top:20px;border-top:1px solid var(--dline)}
+#vf p{margin:0;color:var(--dmu);font-size:15px;line-height:1.5}#vf b{color:var(--bg);overflow-wrap:anywhere}
+#vf .vr{display:flex;gap:10px;margin-top:14px}#vf input{flex:1;min-width:0;text-align:center;letter-spacing:.3em;font-variant-numeric:tabular-nums}
+#vf .err{min-height:1.5em;margin-top:8px}#vf .lk{border:0;padding:4px;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
 /* ---------- intro: three dots dance, join into the mark, fly to the corner ---------- */
 #intro{display:none;position:fixed;inset:0;z-index:100;cursor:pointer;--w:min(56vw,380px)}
 .tb-intro #intro{display:block}
@@ -511,6 +515,12 @@ html{scroll-behavior:auto}
     <div class="ok"><div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
       <h3 id="wl-dh" tabindex="-1">You're on the list.</h3>
       <p class="sub" id="wl-dp" style="margin-top:12px"></p>
+      <div id="vf" hidden>
+        <p><label for="vc">One last step: enter the 6-digit code we sent to <b id="vm"></b>, so we know our reply will reach you.</label></p>
+        <div class="vr"><input id="vc" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-describedby="verr"><button class="btn b-light" type="button" id="vgo">Confirm</button></div>
+        <p class="err" id="verr" role="alert"></p>
+        <p style="font-size:13px">Can't see it? Check spam, or <button class="lk" type="button" id="vre">send again</button></p>
+      </div>
       <div style="margin-top:22px"><button class="btn b-dghost" type="button" id="wl-close">Close</button></div>
     </div>
   </form>
@@ -559,14 +569,15 @@ form.addEventListener('submit',async e=>{
  $('#mailto').href=`mailto:${to}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
  /* Send the brief to the Thirdbots Workspace (Leads). If that fails, the visitor sends it by email instead. */
  const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.setAttribute('aria-busy','true');
- let sent=false;
- try{sent=!!(window.thirdbots&&await window.thirdbots.sendLead({name:n,email:m,service:svc,timing:when,message:t,website:$('#fw').value}))}catch(_){}
+ let sent=false,res;
+ try{sent=!!(res=window.thirdbots&&await window.thirdbots.sendLead({name:n,email:m,service:svc,timing:when,message:t,website:$('#fw').value}))}catch(_){}
  btn.disabled=false;btn.removeAttribute('aria-busy');
+ if(res&&res.bad){err.textContent=res.bad;$('#fe').focus();return}
  $('#dh').textContent=sent?`Thanks, ${n.split(' ')[0]}. Your brief is with us.`:'Your brief is ready.';
  $('#dp').textContent=sent?`A person from Thirdbots will reply to ${m}. Here is a copy for your records.`:'Send it with Gmail, or copy it.';
  $('#mailto').hidden=sent;
  form.classList.add('sent');
- if(sent&&window.tbDone){window.tbDone('Message sent. Thank you, '+n.split(' ')[0]+'.','We have your enquiry. A person from Thirdbots will reply to '+m+' soon.');return}
+ if(sent&&window.tbDone){window.tbDone('Message sent. Thank you, '+n.split(' ')[0]+'.','We have your enquiry. A person from Thirdbots will reply to '+m+' soon.',res.confirm,m);return}
  $('#dh').focus({preventScroll:true});
 });
 $('#copy').addEventListener('click',async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText($('#sum').textContent);b.textContent='Copied'}catch(_){const r=document.createRange();r.selectNodeContents($('#sum'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);b.textContent='Selected, press copy'}setTimeout(()=>b.textContent='Copy brief',2200)});
@@ -577,7 +588,16 @@ $('#yr').textContent=new Date().getFullYear();
 const wl=$('#wl'),wlf=$('#wlf');let wlFor='';
 const wlOpen=p=>{wlFor=p;$('#wl-h').textContent='Join the '+p+' waitlist';$('#wl-s').textContent='Be among the first businesses to get a '+p+' agent. We\'ll email you as soon as it opens.';wl.classList.remove('sent-ok');$('#wlerr').textContent='';wl.showModal();setTimeout(()=>$('#wln').focus(),60)};
 document.addEventListener('click',e=>{const a=e.target.closest('[data-wait]');if(!a||!wl.showModal)return;e.preventDefault();wlOpen(a.dataset.wait)},true);
-window.tbDone=(h,p)=>{if(!wl.showModal)return false;$('#wl-dh').textContent=h;$('#wl-dp').textContent=p;wl.classList.add('sent-ok');if(!wl.open)wl.showModal();setTimeout(()=>$('#wl-close').focus(),60);return true};
+/* the code that proves an email address is genuine; closing the window skips it */
+let vId='';const vf=$('#vf'),vc=$('#vc'),verr=$('#verr');
+const vShow=(id,m)=>{vId=id||'';vf.hidden=!vId;vc.value='';verr.textContent='';$('#vm').textContent=m;$('#wl-close').textContent=vId?'Skip for now':'Close';if(vId)setTimeout(()=>vc.focus(),80)};
+const vGo=async()=>{const c=vc.value.replace(/\D/g,'');if(c.length!==6){verr.textContent='Enter the 6 digits from the email.';vc.focus();return}
+ const b=$('#vgo');b.disabled=true;const e=await window.thirdbots.code('confirm',{id:vId,code:c});b.disabled=false;
+ if(e){verr.textContent=e;vc.select();return}
+ vf.hidden=true;$('#wl-close').textContent='Close';$('#wl-dh').textContent='Email confirmed. Thank you.';$('#wl-dp').textContent='We have everything we need, and our reply will go to '+$('#vm').textContent+'.';$('#wl-dh').focus()};
+$('#vgo').onclick=vGo;vc.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();vGo()}});vc.addEventListener('input',()=>{verr.textContent=''});
+$('#vre').onclick=async e=>{const b=e.currentTarget;b.disabled=true;const x=await window.thirdbots.code('resend',{id:vId});b.disabled=false;verr.textContent=x||'A new code is on its way.';vc.focus()};
+window.tbDone=(h,p,id,m)=>{if(!wl.showModal)return false;$('#wl-dh').textContent=h;$('#wl-dp').textContent=p;wl.classList.add('sent-ok');if(!wl.open)wl.showModal();vShow(id,m);if(!id)setTimeout(()=>$('#wl-close').focus(),60);return true};
 const wlClose=()=>wl.close();$('#wl .x').onclick=wlClose;$('#wl-close').onclick=wlClose;
 wl.addEventListener('click',e=>{if(e.target===wl)wlClose()});
 wlf.addEventListener('submit',async e=>{e.preventDefault();
@@ -585,11 +605,12 @@ wlf.addEventListener('submit',async e=>{e.preventDefault();
  if(!n){err.textContent='Add your name.';$('#wln').focus();return}
  if(!/^\S+@\S+\.\S+$/.test(m)){err.textContent='That email address looks incomplete.';$('#wle').focus();return}
  err.textContent='';const b=wlf.querySelector('[type=submit]');b.disabled=true;b.textContent='Joining…';
- let ok=false;try{ok=!!(window.thirdbots&&await window.thirdbots.sendLead({name:n,email:m,service:wlFor+' waitlist',timing:'Waitlist',message:'Joined the '+wlFor+' waitlist from the website.',website:$('#wlw').value}))}catch(_){}
+ let ok=false,res;try{ok=!!(res=window.thirdbots&&await window.thirdbots.sendLead({name:n,email:m,service:wlFor+' waitlist',timing:'Waitlist',message:'Joined the '+wlFor+' waitlist from the website.',website:$('#wlw').value}))}catch(_){}
  b.disabled=false;b.textContent='Join the waitlist';
+ if(res&&res.bad){err.textContent=res.bad;$('#wle').focus();return}
  if(!ok){const to=window.THIRDBOTS_EMAIL||'support@thirdbots.com';err.innerHTML='Something went wrong. <a href="mailto:'+to+'?subject='+encodeURIComponent(wlFor+' waitlist')+'&body='+encodeURIComponent('Please add me to the '+wlFor+' waitlist.\n\nName: '+n+'\nEmail: '+m)+'" style="color:inherit">Email us instead</a>.';return}
  $('#wl-dh').textContent='You\'re on the '+wlFor+' waitlist, '+n.split(' ')[0]+'.';$('#wl-dp').textContent='Your spot is saved. We\'ll email '+m+' as soon as '+wlFor+' opens.';
- wl.classList.add('sent-ok');wlf.reset();$('#wl-dh').focus()});
+ wl.classList.add('sent-ok');wlf.reset();vShow(res.confirm,m);if(!res.confirm)$('#wl-dh').focus()});
 
 
 /* motion: headline words, scroll reveals and the service pictures */

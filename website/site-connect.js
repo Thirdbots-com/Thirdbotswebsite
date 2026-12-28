@@ -21,9 +21,18 @@
     async sendLead(lead) {
       if (!WS) return false;
       const r = await fetch(WS + '/api/public/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(lead) });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 422 && d.field === 'email') return { bad: d.error }; // the address can't receive email
       if (!r.ok) return false;
       if (window.thirdbotsTrack) window.thirdbotsTrack('form_submit', { label: 'Contact form' });
-      return true;
+      return { confirm: d.confirm || '' }; // set when a 6-digit code was emailed to the visitor
+    },
+    // Both answer with '' when it worked, or with what went wrong.
+    async code(what, body) {
+      try {
+        const r = await fetch(WS + '/api/public/' + what, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        return r.ok ? '' : (await r.json()).error || 'Something went wrong.';
+      } catch { return 'We couldn’t connect. Please try again.'; }
     },
   };
   window.thirdbots = api;

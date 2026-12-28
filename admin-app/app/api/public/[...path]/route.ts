@@ -2,12 +2,15 @@
  * Endpoints the public website (thirdbots.com) calls without signing in:
  *   GET  /api/public/site   published home page content and settings
  *   POST /api/public/lead   the contact form
+ *   POST /api/public/confirm, /api/public/resend   the 6-digit code that proves an enquiry's email is genuine
  *   POST /api/public/track  page views and button clicks for Analytics
  * Only origins listed in PUBLIC_SITE_ORIGINS may call them from a browser.
  */
 import { NextResponse, type NextRequest } from 'next/server';
 import { ZodError } from 'zod';
-import { createPublicLead, getPublishedSite, recordEvent } from '@/lib/data';
+import { createPublicLead, getPublishedSite, PublicLeadInput, recordEvent } from '@/lib/data';
+import { checkEmail, confirmLead, resendCode, startConfirm } from '@/lib/email-check';
+import { HttpError } from '@/lib/member';
 
 const allowed = () => (process.env.PUBLIC_SITE_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
 
@@ -47,7 +50,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ pat
     const body = await req.json().catch(() => ({}));
     if (path.join('/') === 'lead') {
       if (body?.website) return NextResponse.json({ ok: true }, { headers: c.headers }); // hidden spam-trap field
-      await createPublicLead(body);
+      const email = PublicLeadInput.parse(body).email.toLowerCase(), { check, hint } = await checkEmail(email);
+      if (check === 'dead') return NextResponse.json({ field: 'email', error: hint ? `That address can’t receive email. Did you mean ${hint}?` : 'That address can’t receive email. Please check it.' }, { status: 422, headers: c.headers });
+      const { id } = await createPublicLead(body, check);
+      // The enquiry is saved by now: a problem with the code must not look like a failed enquiry.
+      const confirm = check !== 'throwaway' && (await startConfirm(id, email).catch((e) => (console.error(e), false)));
+      return NextResponse.json({ ok: true, ...(confirm ? { confirm: id } : {}) }, { headers: c.headers });
+    }
+    if (path.join('/') === 'confirm') {
+      await confirmLead(body);
+      return NextResponse.json({ ok: true }, { headers: c.headers });
+    }
+    if (path.join('/') === 'resend') {
+      await resendCode(body);
       return NextResponse.json({ ok: true }, { headers: c.headers });
     }
     if (path.join('/') === 'track') {
@@ -57,6 +72,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ pat
     return NextResponse.json({ error: 'Not found' }, { status: 404, headers: c.headers });
   } catch (e) {
     if (e instanceof ZodError) return NextResponse.json({ error: 'Please check the form and try again.' }, { status: 400, headers: c.headers });
+    if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status, headers: c.headers });
     console.error(e);
     return NextResponse.json({ error: 'Something went wrong.' }, { status: 500, headers: c.headers });
   }

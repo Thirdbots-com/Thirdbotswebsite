@@ -261,6 +261,8 @@ const leadOut = (l: Record<string, any>) => ({
   id: l.id as string, src: l.source as string, n: l.name as string, c: (l.company as string) ?? '', e: (l.email as string) ?? '', ph: (l.phone as string) ?? '',
   t: (l.business_type as string) ?? '', ci: (l.city as string) ?? '', s: (l.service as string) ?? '', w: (l.timing as string) ?? '', st: LEAD_STATUS_OUT[l.status], d: day(l.created_at),
   m: (l.message as string) ?? '', notes: (l.notes as string) ?? '', owner: (l.owner_id as string) ?? '', by: (l.created_by as string) ?? '',
+  /** Website leads: what the automatic email check found, and when the person proved the address is theirs. */
+  ec: (l.email_check as string) ?? '', ev: l.email_confirmed_at ? day(l.email_confirmed_at) : '',
   /** The day to call again, the latest call, the deal amount and the client's files. */
   nx: l.next_call ? ymd(l.next_call) : '', lc: (l.last_call as { by: string; at: string; res: string } | null) ?? null, val: Number(l.deal_value ?? 0), files: (l.file_list as { id: string; name: string; size: number }[] | null) ?? [],
 });
@@ -369,6 +371,7 @@ export async function updateLead(me: Member, id: string, raw: unknown) {
   await checkClientFiles(me, files, had);
   const [r] = await sql`update public.leads set name = ${x.n}, company = ${x.c || null}, email = ${x.e || null}, phone = ${x.ph || null}, business_type = ${x.t || (cur.src === 'website' ? null : 'Other')},
       city = ${x.ci || null}, notes = ${x.notes || null}, status = ${LEAD_STATUS[x.st]}, owner_id = ${x.owner || null}, deal_value = ${x.val || null},
+      email_check = case when email is distinct from ${x.e || null} then null else email_check end, email_confirmed_at = case when email is distinct from ${x.e || null} then null else email_confirmed_at end,
       files = case when ${v.files === undefined} then files else ${files}::uuid[] end
     where id = ${id} returning id`;
   if (!r) throw new HttpError(404, 'Lead not found.');
@@ -399,10 +402,10 @@ export const PublicLeadInput = z.object({
   message: z.string().trim().max(5000).optional(),
 });
 
-export async function createPublicLead(raw: unknown) {
+export async function createPublicLead(raw: unknown, check: string | null = null) {
   const v = PublicLeadInput.parse(raw);
-  const [r] = await sql`insert into public.leads (name, company, email, service, timing, message)
-    values (${v.name}, ${v.company ?? null}, ${v.email.toLowerCase()}, ${v.service ?? null}, ${v.timing ?? null}, ${v.message ?? null}) returning id`;
+  const [r] = await sql`insert into public.leads (name, company, email, service, timing, message, email_check)
+    values (${v.name}, ${v.company ?? null}, ${v.email.toLowerCase()}, ${v.service ?? null}, ${v.timing ?? null}, ${v.message ?? null}, ${check}) returning id`;
   await sql`insert into public.notifications (member_id, kind, title, link)
     select id, 'lead', ${`New lead: ${v.name}${v.company ? ', ' + v.company : ''}`}, '#leads' from public.team_members where active and role in ('admin','editor')`;
   await logActivity(null, 'received', 'lead', r.id, { name: v.name, service: v.service });

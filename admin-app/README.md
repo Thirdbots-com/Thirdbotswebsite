@@ -27,6 +27,7 @@ The team admin panel: tasks, team chat, daily notes, projects, ideas, docs, mone
 | `NEON_AUTH_COOKIE_SECRET` | Random secret, 32+ characters. Make a new one per environment. |
 | `ADMIN_EMAILS` | Comma-separated emails that become Admin on first sign-in. |
 | `PUBLIC_SITE_ORIGINS` | Website origins allowed to send leads and analytics, e.g. `https://thirdbots.com,https://www.thirdbots.com`. |
+| `SMTP_PASSWORD` | Password of support@thirdbots.com. Sends website visitors the 6-digit code that confirms their email. Without it no codes are sent and enquiries still arrive. `SMTP_HOST`, `SMTP_PORT` and `SMTP_USER` change the mailbox. |
 | `CRON_SECRET` | Optional. If set, only Vercel can start the morning summary. |
 | `APP_TIMEZONE` | Optional. Defaults to `Asia/Kolkata`. Sets what "today" means. |
 
